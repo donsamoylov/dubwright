@@ -89,4 +89,4 @@ Models without the app (check / install):
 
 ## Licenses
 
-Dubwright's own code: private. Downloaded components keep their own licenses (for example Seed-VC is GPL-3.0; VoxCPM2, ESpeech-TTS-1 and RUAccent are Apache-2.0); each one's page is linked in `setup/manifest.json` and on the download screen.
+Dubwright's own code: [MIT](LICENSE). Downloaded components keep their own licenses (for example Seed-VC is GPL-3.0; VoxCPM2, ESpeech-TTS-1 and RUAccent are Apache-2.0); each one's page is linked in `setup/manifest.json` and on the download screen.

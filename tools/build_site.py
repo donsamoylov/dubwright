@@ -46,7 +46,7 @@ L = {
     "en": dict(
         path="", other="ru/", other_name="Русский", other_label="Русская версия",
         title="Dubwright: give your characters a voice on your Mac",
-        desc="Mac app for voicing game and animation characters: record or type a line and hear it in the character’s voice. Russian stress control, runs locally.",
+        desc="Free Mac app for voicing game and animation characters: record or type a line and hear it in the character’s voice. Russian stress control, runs locally.",
         keywords="character voice, voice cloning, voice conversion, text to speech, Russian stress, dubbing, game voice acting, Mac, Apple Silicon, Seed-VC",
         og_alt="Dubwright: your line in the character's voice",
         skip="Skip to content",
@@ -54,7 +54,7 @@ L = {
         h1="Your line, in the character’s voice",
         lede="Dubwright is a Mac app for voicing game and animation characters. Say the line the way it should sound, or type it. The app speaks it in the character’s voice, right on your Mac.",
         cta="Get Dubwright", src="Source on GitHub",
-        facts=["Apple Silicon, macOS 14 or later", "Nothing leaves your Mac", "Russian and English text"],
+        facts=["Free and open source (MIT)", "Apple Silicon, macOS 14 or later", "Nothing leaves your Mac"],
         win="Dubwright", your_line="Your line", tab_ru="Russian", tab_en="English",
         legend="White words are said with emphasis. Click a word to change it.",
         gen="Generate Take",
@@ -106,6 +106,7 @@ L = {
         copy="Copy",
         faq_h="Questions",
         faq=[
+            ("Is Dubwright free?", "Yes. Dubwright is free and open source under the MIT license. The models it downloads keep their own licenses, listed above."),
             ("Does Dubwright need the internet?", "Only to download the models on first launch. After that it works offline."),
             ("Which Macs does it run on?", "Macs with Apple Silicon (M1 or newer) on macOS 14 or later. Intel Macs are not supported."),
             ("Which languages does it speak?", "From text: Russian and English. From your recording: any language, because Dubwright converts the voice, not the words."),
@@ -118,7 +119,7 @@ L = {
     "ru": dict(
         path="ru/", other="", other_name="English", other_label="English version",
         title="Dubwright: озвучка персонажей на Mac голосом героя",
-        desc="Приложение для Mac: озвучка персонажей игр и мультфильмов. Запишите или напечатайте реплику и получите ее голосом персонажа. Ударения под контролем.",
+        desc="Бесплатное приложение для Mac: озвучка персонажей игр и мультфильмов. Запишите или напечатайте реплику и получите ее голосом персонажа. Ударения под контролем.",
         keywords="озвучка персонажей, озвучка игр, клонирование голоса, синтез речи, изменение голоса, ударения, нейросеть для озвучки, Mac, Apple Silicon",
         og_alt="Dubwright: ваша реплика голосом персонажа",
         skip="К содержанию",
@@ -126,7 +127,7 @@ L = {
         h1="Ваша реплика голосом персонажа",
         lede="Dubwright — приложение для Mac, которое озвучивает персонажей игр и мультфильмов. Скажите реплику так, как она должна звучать, или напечатайте ее. Приложение произнесет ее голосом персонажа прямо на вашем Mac.",
         cta="Установить Dubwright", src="Исходники на GitHub",
-        facts=["Apple Silicon, macOS 14 и новее", "Ничего не уходит с вашего Mac", "Текст на русском и английском"],
+        facts=["Бесплатно, открытый код (MIT)", "Apple Silicon, macOS 14 и новее", "Ничего не уходит с вашего Mac"],
         win="Dubwright", your_line="Ваша реплика", tab_ru="Русский", tab_en="Английский",
         legend="Белые слова произносятся с выделением. Щелкните по слову, чтобы изменить.",
         gen="Сделать дубль",
@@ -178,6 +179,7 @@ L = {
         copy="Копировать",
         faq_h="Вопросы",
         faq=[
+            ("Dubwright бесплатный?", "Да. Dubwright бесплатный, код открыт под лицензией MIT. У скачиваемых моделей свои лицензии, они перечислены выше."),
             ("Нужен ли Dubwright интернет?", "Только чтобы скачать модели при первом запуске. Потом приложение работает без сети."),
             ("На каких Mac работает?", "На Mac с Apple Silicon (M1 и новее) с macOS 14 и новее. Mac на Intel не поддерживаются."),
             ("На каких языках говорит?", "По тексту — на русском и английском. По вашей записи — на любом языке: Dubwright меняет голос, а не слова."),
@@ -201,6 +203,9 @@ def page(lang):
             "description": t["desc"], "url": url, "image": BASE + f"assets/og-{lang}.png",
             "applicationCategory": "MultimediaApplication", "operatingSystem": "macOS 14 or later, Apple Silicon",
             "softwareVersion": VERSION, "downloadUrl": REPO, "inLanguage": lang,
+            "license": "https://opensource.org/licenses/MIT", "isAccessibleForFree": True,
+            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+            "author": {"@type": "Person", "name": "donsamoylov", "url": "https://github.com/donsamoylov"},
             "featureList": t["type_li"] + t["say_li"],
         },
         {
