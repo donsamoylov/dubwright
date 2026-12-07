@@ -21,3 +21,4 @@ _before_*/
 tools/seed_voices.py
 tools/dedupe_clone.py
 tools/migrate_models.py
+.claude/

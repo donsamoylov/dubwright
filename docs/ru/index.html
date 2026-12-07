@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dubwright: озвучка персонажей на Mac голосом героя</title>
+<meta name="description" content="Приложение для Mac: озвучка персонажей игр и мультфильмов. Запишите или напечатайте реплику и получите ее голосом персонажа. Ударения под контролем.">
+<meta name="keywords" content="озвучка персонажей, озвучка игр, клонирование голоса, синтез речи, изменение голоса, ударения, нейросеть для озвучки, Mac, Apple Silicon">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://donsamoylov.github.io/dubwright/ru/">
+<link rel="alternate" hreflang="en" href="https://donsamoylov.github.io/dubwright/">
+<link rel="alternate" hreflang="ru" href="https://donsamoylov.github.io/dubwright/ru/">
+<link rel="alternate" hreflang="x-default" href="https://donsamoylov.github.io/dubwright/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Dubwright">
+<meta property="og:title" content="Dubwright: озвучка персонажей на Mac голосом героя">
+<meta property="og:description" content="Приложение для Mac: озвучка персонажей игр и мультфильмов. Запишите или напечатайте реплику и получите ее голосом персонажа. Ударения под контролем.">
+<meta property="og:url" content="https://donsamoylov.github.io/dubwright/ru/">
+<meta property="og:image" content="https://donsamoylov.github.io/dubwright/assets/og-ru.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Dubwright: ваша реплика голосом персонажа">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:locale:alternate" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Dubwright: озвучка персонажей на Mac голосом героя">
+<meta name="twitter:description" content="Приложение для Mac: озвучка персонажей игр и мультфильмов. Запишите или напечатайте реплику и получите ее голосом персонажа. Ударения под контролем.">
+<meta name="twitter:image" content="https://donsamoylov.github.io/dubwright/assets/og-ru.png">
+<meta name="theme-color" content="#141c26">
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@500;600&display=swap">
+<link rel="stylesheet" href="../assets/site.css">
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Dubwright", "description": "Приложение для Mac: озвучка персонажей игр и мультфильмов. Запишите или напечатайте реплику и получите ее голосом персонажа. Ударения под контролем.", "url": "https://donsamoylov.github.io/dubwright/ru/", "image": "https://donsamoylov.github.io/dubwright/assets/og-ru.png", "applicationCategory": "MultimediaApplication", "operatingSystem": "macOS 14 or later, Apple Silicon", "softwareVersion": "0.2.0", "downloadUrl": "https://github.com/donsamoylov/dubwright", "inLanguage": "ru", "featureList": ["Ударение стоит в каждом русском слове", "Отмеченные слова выделяет сама модель", "После модели звук не переделывается, голос не дрожит", "Перенос голоса Seed-VC, 44 кГц", "Высота голоса сначала очищается, поэтому сиплый голос не превращается в хрип", "Средняя высота и размах — как у персонажа"]}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Нужен ли Dubwright интернет?", "acceptedAnswer": {"@type": "Answer", "text": "Только чтобы скачать модели при первом запуске. Потом приложение работает без сети."}}, {"@type": "Question", "name": "На каких Mac работает?", "acceptedAnswer": {"@type": "Answer", "text": "На Mac с Apple Silicon (M1 и новее) с macOS 14 и новее. Mac на Intel не поддерживаются."}}, {"@type": "Question", "name": "На каких языках говорит?", "acceptedAnswer": {"@type": "Answer", "text": "По тексту — на русском и английском. По вашей записи — на любом языке: Dubwright меняет голос, а не слова."}}, {"@type": "Question", "name": "Сколько делается один дубль?", "acceptedAnswer": {"@type": "Answer", "text": "Короткая реплика — от нескольких секунд до полуминуты, в зависимости от Mac и длины. Первый дубль после запуска еще и загружает модель."}}, {"@type": "Question", "name": "Мои записи куда-то отправляются?", "acceptedAnswer": {"@type": "Answer", "text": "Нет. Все, включая распознавание речи, работает на вашем Mac."}}, {"@type": "Question", "name": "Как удалить?", "acceptedAnswer": {"@type": "Answer", "text": "Перенесите Dubwright.app в корзину. Через две минуты за ним уйдет папка с моделями. Персонажи, записи и дубли в ~/озвучка/studio не трогаются."}}]}]</script>
+</head>
+<body>
+<a class="skip" href="#main">К содержанию</a>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="../"><img src="../assets/icon-512.png" alt="" width="34" height="34">Dubwright</a>
+  <nav aria-label="Main"><a href="#ways">Как это работает</a><a href="#stress">Ударения</a><a href="#install">Установка</a><a href="#faq">Вопросы</a></nav>
+  <a class="lang" href="../" hreflang="en" lang="en">English</a>
+</header>
+<main id="main">
+<div class="hero">
+  <div>
+    <h1>Ваша реплика голосом персонажа</h1>
+    <p class="lede">Dubwright — приложение для Mac, которое озвучивает персонажей игр и мультфильмов. Скажите реплику так, как она должна звучать, или напечатайте ее. Приложение произнесет ее голосом персонажа прямо на вашем Mac.</p>
+    <div class="actions"><a class="btn" href="#install">Установить Dubwright</a><a href="https://github.com/donsamoylov/dubwright">Исходники на GitHub</a></div>
+    <ul class="facts"><li><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="#3cc8f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Apple Silicon, macOS 14 и новее</li><li><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="#3cc8f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Ничего не уходит с вашего Mac</li><li><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="#3cc8f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Текст на русском и английском</li></ul>
+  </div>
+  <div class="window" data-demo>
+    <div class="bar"><i></i><i></i><i></i><span>Dubwright</span></div>
+    <div class="body">
+      <p class="label">Ваша реплика</p>
+      <div class="seg" role="group"><button type="button" data-lang="ru" aria-pressed="true">Русский</button><button type="button" data-lang="en" aria-pressed="false">Английский</button></div>
+      <div class="line" aria-live="polite"></div>
+      <p class="legend" hidden><b></b>Белые слова произносятся с выделением. Щелкните по слову, чтобы изменить.</p>
+      <div class="take"><button class="gen" type="button">Сделать дубль</button><div class="wave" aria-hidden="true"></div><span class="pct"></span></div>
+    </div>
+  </div>
+</div>
+
+<section id="ways" aria-labelledby="ways-h">
+  <h2 id="ways-h">Два способа задать реплику</h2>
+  <p class="intro">Выберите персонажа, затем скажите реплику или напечатайте ее. Один щелчок — один дубль, с процентом готовности.</p>
+  <div class="ways">
+    <div class="way">
+      <div class="flow" aria-hidden="true"><div class="bubble you"><i style="height:10px"></i><i style="height:22px"></i><i style="height:14px"></i><i style="height:30px"></i><i style="height:18px"></i><i style="height:26px"></i><i style="height:12px"></i><i style="height:20px"></i><i style="height:9px"></i></div><svg width="28" height="16" viewBox="0 0 28 16" aria-hidden="true"><path d="M1 8h24M19 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="bubble char"><i style="height:12px"></i><i style="height:26px"></i><i style="height:18px"></i><i style="height:36px"></i><i style="height:22px"></i><i style="height:32px"></i><i style="height:14px"></i><i style="height:24px"></i><i style="height:10px"></i></div></div>
+      <h3>Скажите сами</h3><p>Запишите реплику своим голосом или перетащите файл. Ваш темп, ударения, паузы и эмоция остаются, а голос становится голосом персонажа.</p><ul><li>Перенос голоса Seed-VC, 44 кГц</li><li>Высота голоса сначала очищается, поэтому сиплый голос не превращается в хрип</li><li>Средняя высота и размах — как у персонажа</li></ul>
+    </div>
+    <div class="way">
+      <div class="flow" aria-hidden="true"><div class="bubble you text"><span>Зам<span class="sv">о́</span>к на двер<span class="sv">и́</span>…</span></div><svg width="28" height="16" viewBox="0 0 28 16" aria-hidden="true"><path d="M1 8h24M19 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="bubble char"><i style="height:12px"></i><i style="height:26px"></i><i style="height:18px"></i><i style="height:36px"></i><i style="height:22px"></i><i style="height:32px"></i><i style="height:14px"></i><i style="height:24px"></i><i style="height:10px"></i></div></div>
+      <h3>Напечатайте</h3><p>Введите реплику и выберите язык. Клонируется образец голоса самого персонажа: по-русски говорит ESpeech, по-английски VoxCPM2.</p><ul><li>Ударение стоит в каждом русском слове</li><li>Отмеченные слова выделяет сама модель</li><li>После модели звук не переделывается, голос не дрожит</li></ul>
+    </div>
+  </div>
+</section>
+
+<section id="stress" aria-labelledby="stress-h">
+  <h2 id="stress-h">Ударения в каждом слове</h2>
+  <div class="stress">
+    <div class="specimen" lang="ru"><div class="row"><span>з<span class="sv">а́</span>мок</span><small>крепость</small></div><div class="row"><span>зам<span class="sv">о́</span>к</span><small>на двери</small></div><div class="row"><span class="chip">сл<span class="sv">о́</span>ман</span><small>с выделением</small></div></div>
+    <ul class="points"><li><strong>Сами собой.</strong> RUAccent ставит ударение в каждом слове, включая «ё» и слова, где ударение зависит от смысла.</li><li><strong>Правка в один щелчок.</strong> Щелкните по слову и выберите другую гласную. Правка попадает в общий словарь и работает во всех следующих репликах.</li><li><strong>Выделение — в запросе к модели.</strong> Белые слова получают логическое ударение. Модель сама произносит их с выделением, звук потом не гнется.</li><li><strong>Слова образца — автоматически.</strong> Модели нужны слова из образца голоса. Если их не вписать, Dubwright распознает их прямо на Mac.</li></ul>
+  </div>
+</section>
+
+<section aria-labelledby="cast-h">
+  <h2 id="cast-h">Персонажи и дубли</h2>
+  <div class="cast"><div><h3>По образцу или по описанию</h3><p>Дайте 5–15 секунд одного голоса, текстовое описание или и то и другое. По описанию вы получите три варианта на выбор.</p></div><div><h3>По проектам</h3><p>Проекты и группы в боковой панели, персонажей можно перетаскивать между группами. При смене образца или имени номер персонажа и его дубли остаются.</p></div><div><h3>Дубли под рукой</h3><p>Переделайте любой дубль в новый вариант, уберите лишние в корзину и выгрузите отмеченные в «Загрузки» как «Персонаж ID.wav».</p></div></div>
+</section>
+
+<section aria-labelledby="priv-h">
+  <div class="private">
+    <div><h2 id="priv-h">Все остается на вашем Mac</h2><p>Все модели работают локально на Apple Silicon. Записи, образцы и дубли никуда не отправляются, распознавание речи тоже идет на самом Mac.</p><p>При первом запуске Dubwright скачивает модели, около 15 ГБ с GitHub и Hugging Face, в папку <code>~/озвучка/models</code>. Удалите приложение, и эта папка уйдет в корзину; персонажи и дубли останутся.</p></div>
+    <table><thead><tr><th>Модель</th><th>Что делает</th><th>Лицензия</th></tr></thead><tbody><tr><td><a href="https://github.com/Plachtaa/seed-vc">Seed-VC</a></td><td>переносит голос с вашей записи на голос персонажа</td><td>GPL-3.0</td></tr><tr><td><a href="https://huggingface.co/ESpeech/ESpeech-TTS-1_SFT-256K">ESpeech-TTS-1</a></td><td>русская речь по тексту с ударениями</td><td>Apache-2.0</td></tr><tr><td><a href="https://huggingface.co/ruaccent/accentuator">RUAccent</a></td><td>расстановка ударений</td><td>Apache-2.0</td></tr><tr><td><a href="https://huggingface.co/mlx-community/VoxCPM2-8bit">VoxCPM2</a></td><td>английская речь по тексту</td><td>Apache-2.0</td></tr><tr><td><a href="https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16">Qwen3-TTS VoiceDesign</a></td><td>голос по текстовому описанию</td><td>см. страницу модели</td></tr><tr><td><a href="https://huggingface.co/charactr/vocos-mel-24khz">Vocos</a></td><td>вокодер для ESpeech</td><td>MIT</td></tr></tbody></table>
+  </div>
+</section>
+
+<section id="install" aria-labelledby="install-h">
+  <h2 id="install-h">Установка</h2>
+  <p class="req">macOS 14 и новее, Apple Silicon (M1 и новее), Xcode Command Line Tools, около 18 ГБ свободного места.</p>
+  <ol class="steps"><li><p>Скачайте код.</p><div class="code"><code>git clone https://github.com/donsamoylov/dubwright.git ~/озвучка/studio</code><button class="copy" type="button">Копировать</button></div></li><li><p>Соберите приложение.</p><div class="code"><code>~/озвучка/studio/make_app.sh</code><button class="copy" type="button">Копировать</button></div></li><li><p>Откройте его. При первом запуске виден только экран загрузки, пока не скачаются все модели; прерванная загрузка продолжится в следующий раз.</p><div class="code"><code>open ~/озвучка/studio/Dubwright.app</code><button class="copy" type="button">Копировать</button></div></li></ol>
+</section>
+
+<section id="faq" aria-labelledby="faq-h">
+  <h2 id="faq-h">Вопросы</h2>
+  <div class="faq"><details><summary>Нужен ли Dubwright интернет?</summary><p>Только чтобы скачать модели при первом запуске. Потом приложение работает без сети.</p></details><details><summary>На каких Mac работает?</summary><p>На Mac с Apple Silicon (M1 и новее) с macOS 14 и новее. Mac на Intel не поддерживаются.</p></details><details><summary>На каких языках говорит?</summary><p>По тексту — на русском и английском. По вашей записи — на любом языке: Dubwright меняет голос, а не слова.</p></details><details><summary>Сколько делается один дубль?</summary><p>Короткая реплика — от нескольких секунд до полуминуты, в зависимости от Mac и длины. Первый дубль после запуска еще и загружает модель.</p></details><details><summary>Мои записи куда-то отправляются?</summary><p>Нет. Все, включая распознавание речи, работает на вашем Mac.</p></details><details><summary>Как удалить?</summary><p>Перенесите Dubwright.app в корзину. Через две минуты за ним уйдет папка с моделями. Персонажи, записи и дубли в ~/озвучка/studio не трогаются.</p></details></div>
+</section>
+</main>
+</div>
+<footer><div class="wrap"><span>Dubwright 0.2.0. Приложение для Mac для озвучки персонажей.</span><a href="https://github.com/donsamoylov/dubwright">GitHub</a><a href="../" hreflang="en">English version</a></div></footer>
+<script src="../assets/demo.js" defer></script>
+</body>
+</html>

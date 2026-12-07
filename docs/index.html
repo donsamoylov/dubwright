@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dubwright: give your characters a voice on your Mac</title>
+<meta name="description" content="Mac app for voicing game and animation characters: record or type a line and hear it in the character’s voice. Russian stress control, runs locally.">
+<meta name="keywords" content="character voice, voice cloning, voice conversion, text to speech, Russian stress, dubbing, game voice acting, Mac, Apple Silicon, Seed-VC">
+<meta name="robots" content="index, follow, max-image-preview:large">
+<link rel="canonical" href="https://donsamoylov.github.io/dubwright/">
+<link rel="alternate" hreflang="en" href="https://donsamoylov.github.io/dubwright/">
+<link rel="alternate" hreflang="ru" href="https://donsamoylov.github.io/dubwright/ru/">
+<link rel="alternate" hreflang="x-default" href="https://donsamoylov.github.io/dubwright/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Dubwright">
+<meta property="og:title" content="Dubwright: give your characters a voice on your Mac">
+<meta property="og:description" content="Mac app for voicing game and animation characters: record or type a line and hear it in the character’s voice. Russian stress control, runs locally.">
+<meta property="og:url" content="https://donsamoylov.github.io/dubwright/">
+<meta property="og:image" content="https://donsamoylov.github.io/dubwright/assets/og-en.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Dubwright: your line in the character&#x27;s voice">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="ru_RU">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Dubwright: give your characters a voice on your Mac">
+<meta name="twitter:description" content="Mac app for voicing game and animation characters: record or type a line and hear it in the character’s voice. Russian stress control, runs locally.">
+<meta name="twitter:image" content="https://donsamoylov.github.io/dubwright/assets/og-en.png">
+<meta name="theme-color" content="#141c26">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@500;600&display=swap">
+<link rel="stylesheet" href="assets/site.css">
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Dubwright", "description": "Mac app for voicing game and animation characters: record or type a line and hear it in the character’s voice. Russian stress control, runs locally.", "url": "https://donsamoylov.github.io/dubwright/", "image": "https://donsamoylov.github.io/dubwright/assets/og-en.png", "applicationCategory": "MultimediaApplication", "operatingSystem": "macOS 14 or later, Apple Silicon", "softwareVersion": "0.2.0", "downloadUrl": "https://github.com/donsamoylov/dubwright", "inLanguage": "en", "featureList": ["Stress is placed in every Russian word", "Words you mark are emphasized by the model itself", "Nothing is reprocessed after the model, so the voice stays steady", "Seed-VC voice conversion at 44 kHz", "Pitch is cleaned first, so a husky voice does not turn into rasp", "Average pitch and range follow the character"]}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Does Dubwright need the internet?", "acceptedAnswer": {"@type": "Answer", "text": "Only to download the models on first launch. After that it works offline."}}, {"@type": "Question", "name": "Which Macs does it run on?", "acceptedAnswer": {"@type": "Answer", "text": "Macs with Apple Silicon (M1 or newer) on macOS 14 or later. Intel Macs are not supported."}}, {"@type": "Question", "name": "Which languages does it speak?", "acceptedAnswer": {"@type": "Answer", "text": "From text: Russian and English. From your recording: any language, because Dubwright converts the voice, not the words."}}, {"@type": "Question", "name": "How long does one take take?", "acceptedAnswer": {"@type": "Answer", "text": "A short line takes from a few seconds to about half a minute, depending on the Mac and the length. The first take after launch also loads the model."}}, {"@type": "Question", "name": "Are my recordings sent anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "No. Everything, including speech recognition, runs on your Mac."}}, {"@type": "Question", "name": "How do I remove it?", "acceptedAnswer": {"@type": "Answer", "text": "Move Dubwright.app to the Trash. Two minutes later the models folder follows. Your characters, recordings and takes in ~/озвучка/studio are left alone."}}]}]</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="./"><img src="assets/icon-512.png" alt="" width="34" height="34">Dubwright</a>
+  <nav aria-label="Main"><a href="#ways">How it works</a><a href="#stress">Stress</a><a href="#install">Install</a><a href="#faq">Questions</a></nav>
+  <a class="lang" href="ru/" hreflang="ru" lang="ru">Русский</a>
+</header>
+<main id="main">
+<div class="hero">
+  <div>
+    <h1>Your line, in the character’s voice</h1>
+    <p class="lede">Dubwright is a Mac app for voicing game and animation characters. Say the line the way it should sound, or type it. The app speaks it in the character’s voice, right on your Mac.</p>
+    <div class="actions"><a class="btn" href="#install">Get Dubwright</a><a href="https://github.com/donsamoylov/dubwright">Source on GitHub</a></div>
+    <ul class="facts"><li><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="#3cc8f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Apple Silicon, macOS 14 or later</li><li><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="#3cc8f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Nothing leaves your Mac</li><li><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="#3cc8f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>Russian and English text</li></ul>
+  </div>
+  <div class="window" data-demo>
+    <div class="bar"><i></i><i></i><i></i><span>Dubwright</span></div>
+    <div class="body">
+      <p class="label">Your line</p>
+      <div class="seg" role="group"><button type="button" data-lang="ru" aria-pressed="true">Russian</button><button type="button" data-lang="en" aria-pressed="false">English</button></div>
+      <div class="line" aria-live="polite"></div>
+      <p class="legend" hidden><b></b>White words are said with emphasis. Click a word to change it.</p>
+      <div class="take"><button class="gen" type="button">Generate Take</button><div class="wave" aria-hidden="true"></div><span class="pct"></span></div>
+    </div>
+  </div>
+</div>
+
+<section id="ways" aria-labelledby="ways-h">
+  <h2 id="ways-h">Two ways to give a line</h2>
+  <p class="intro">Pick a character, then say the line or type it. Each click makes one take, with a percentage while it works.</p>
+  <div class="ways">
+    <div class="way">
+      <div class="flow" aria-hidden="true"><div class="bubble you"><i style="height:10px"></i><i style="height:22px"></i><i style="height:14px"></i><i style="height:30px"></i><i style="height:18px"></i><i style="height:26px"></i><i style="height:12px"></i><i style="height:20px"></i><i style="height:9px"></i></div><svg width="28" height="16" viewBox="0 0 28 16" aria-hidden="true"><path d="M1 8h24M19 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="bubble char"><i style="height:12px"></i><i style="height:26px"></i><i style="height:18px"></i><i style="height:36px"></i><i style="height:22px"></i><i style="height:32px"></i><i style="height:14px"></i><i style="height:24px"></i><i style="height:10px"></i></div></div>
+      <h3>Say it yourself</h3><p>Record the line with your own voice, or drop in a file. Your timing, stress, pauses and emotion stay; the voice becomes the character’s.</p><ul><li>Seed-VC voice conversion at 44 kHz</li><li>Pitch is cleaned first, so a husky voice does not turn into rasp</li><li>Average pitch and range follow the character</li></ul>
+    </div>
+    <div class="way">
+      <div class="flow" aria-hidden="true"><div class="bubble you text"><span>Зам<span class="sv">о́</span>к на двер<span class="sv">и́</span>…</span></div><svg width="28" height="16" viewBox="0 0 28 16" aria-hidden="true"><path d="M1 8h24M19 2l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="bubble char"><i style="height:12px"></i><i style="height:26px"></i><i style="height:18px"></i><i style="height:36px"></i><i style="height:22px"></i><i style="height:32px"></i><i style="height:14px"></i><i style="height:24px"></i><i style="height:10px"></i></div></div>
+      <h3>Type it</h3><p>Type the line and pick the language. The character’s own sample is cloned: ESpeech speaks Russian, VoxCPM2 speaks English.</p><ul><li>Stress is placed in every Russian word</li><li>Words you mark are emphasized by the model itself</li><li>Nothing is reprocessed after the model, so the voice stays steady</li></ul>
+    </div>
+  </div>
+</section>
+
+<section id="stress" aria-labelledby="stress-h">
+  <h2 id="stress-h">Russian stress, word by word</h2>
+  <div class="stress">
+    <div class="specimen" lang="ru"><div class="row"><span>з<span class="sv">а́</span>мок</span><small>castle</small></div><div class="row"><span>зам<span class="sv">о́</span>к</span><small>lock</small></div><div class="row"><span class="chip">сл<span class="sv">о́</span>ман</span><small>emphasized</small></div></div>
+    <ul class="points"><li><strong>Placed automatically.</strong> RUAccent sets stress in every word, including «ё» and words whose stress depends on meaning.</li><li><strong>One click to fix.</strong> Click a word and pick another vowel. The fix goes into a shared dictionary and applies to every later line.</li><li><strong>Emphasis in the prompt.</strong> White words get logical emphasis. The model is asked to stress them, so nothing is bent afterwards.</li><li><strong>Sample words read for you.</strong> The model needs the words of the voice sample. Leave them empty and Dubwright reads them with on-device recognition.</li></ul>
+  </div>
+</section>
+
+<section aria-labelledby="cast-h">
+  <h2 id="cast-h">Characters and takes</h2>
+  <div class="cast"><div><h3>From a sample or a description</h3><p>Give 5–15 seconds of one voice, a text description, or both. With a description you get three variants to choose from.</p></div><div><h3>Grouped by project</h3><p>Projects and groups in the sidebar; drag characters between groups. Change a character’s sample or name and its ID and takes stay.</p></div><div><h3>Takes you keep</h3><p>Redo any take as a new variant, trash the ones you don’t need, and export the checked takes to Downloads as Character ID.wav.</p></div></div>
+</section>
+
+<section aria-labelledby="priv-h">
+  <div class="private">
+    <div><h2 id="priv-h">Stays on your Mac</h2><p>Every model runs locally on Apple Silicon. Recordings, samples and takes are never uploaded, and speech recognition runs on-device.</p><p>On first launch Dubwright downloads the models, about 15 GB from GitHub and Hugging Face, into <code>~/озвучка/models</code>. Delete the app and that folder goes to the Trash; your characters and takes stay.</p></div>
+    <table><thead><tr><th>Model</th><th>What it does</th><th>License</th></tr></thead><tbody><tr><td><a href="https://github.com/Plachtaa/seed-vc">Seed-VC</a></td><td>turns your recording into the character’s voice</td><td>GPL-3.0</td></tr><tr><td><a href="https://huggingface.co/ESpeech/ESpeech-TTS-1_SFT-256K">ESpeech-TTS-1</a></td><td>Russian speech from text, with stress</td><td>Apache-2.0</td></tr><tr><td><a href="https://huggingface.co/ruaccent/accentuator">RUAccent</a></td><td>Russian stress marks</td><td>Apache-2.0</td></tr><tr><td><a href="https://huggingface.co/mlx-community/VoxCPM2-8bit">VoxCPM2</a></td><td>English speech from text</td><td>Apache-2.0</td></tr><tr><td><a href="https://huggingface.co/mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16">Qwen3-TTS VoiceDesign</a></td><td>a voice from a text description</td><td>see model page</td></tr><tr><td><a href="https://huggingface.co/charactr/vocos-mel-24khz">Vocos</a></td><td>vocoder for ESpeech</td><td>MIT</td></tr></tbody></table>
+  </div>
+</section>
+
+<section id="install" aria-labelledby="install-h">
+  <h2 id="install-h">Install</h2>
+  <p class="req">macOS 14 or later, Apple Silicon (M1 or newer), Xcode Command Line Tools, about 18 GB of free space.</p>
+  <ol class="steps"><li><p>Get the code.</p><div class="code"><code>git clone https://github.com/donsamoylov/dubwright.git ~/озвучка/studio</code><button class="copy" type="button">Copy</button></div></li><li><p>Build the app.</p><div class="code"><code>~/озвучка/studio/make_app.sh</code><button class="copy" type="button">Copy</button></div></li><li><p>Open it. The first launch shows only the download screen until all models are in place; an interrupted download continues next time.</p><div class="code"><code>open ~/озвучка/studio/Dubwright.app</code><button class="copy" type="button">Copy</button></div></li></ol>
+</section>
+
+<section id="faq" aria-labelledby="faq-h">
+  <h2 id="faq-h">Questions</h2>
+  <div class="faq"><details><summary>Does Dubwright need the internet?</summary><p>Only to download the models on first launch. After that it works offline.</p></details><details><summary>Which Macs does it run on?</summary><p>Macs with Apple Silicon (M1 or newer) on macOS 14 or later. Intel Macs are not supported.</p></details><details><summary>Which languages does it speak?</summary><p>From text: Russian and English. From your recording: any language, because Dubwright converts the voice, not the words.</p></details><details><summary>How long does one take take?</summary><p>A short line takes from a few seconds to about half a minute, depending on the Mac and the length. The first take after launch also loads the model.</p></details><details><summary>Are my recordings sent anywhere?</summary><p>No. Everything, including speech recognition, runs on your Mac.</p></details><details><summary>How do I remove it?</summary><p>Move Dubwright.app to the Trash. Two minutes later the models folder follows. Your characters, recordings and takes in ~/озвучка/studio are left alone.</p></details></div>
+</section>
+</main>
+</div>
+<footer><div class="wrap"><span>Dubwright 0.2.0. A Mac app for voicing characters.</span><a href="https://github.com/donsamoylov/dubwright">GitHub</a><a href="ru/" hreflang="ru">Русская версия</a></div></footer>
+<script src="assets/demo.js" defer></script>
+</body>
+</html>

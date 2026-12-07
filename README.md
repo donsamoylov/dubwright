@@ -4,6 +4,8 @@ A Mac app for voicing characters. Say a line the way it should sound, or type it
 
 Everything runs locally on Apple Silicon. Nothing is uploaded anywhere.
 
+Website: [donsamoylov.github.io/dubwright](https://donsamoylov.github.io/dubwright/) (English) and [in Russian](https://donsamoylov.github.io/dubwright/ru/).
+
 ## Install
 
 Requirements: macOS 14+, Apple Silicon, Xcode command line tools, about 18 GB of free disk space.
@@ -63,11 +65,11 @@ Code: `engines/polish.py`, `engines/vc_worker.py`, `engines/mlx_worker.py`, `eng
 Takes by ID, for scripts and assistants:
 
 ```bash
-python3 -I ~/озвучка/studio/tools/studio.py show OBS-0012
+python3 -I ~/озвучка/studio/tools/studio.py show ABC-0012
 ```
 
 ```bash
-python3 -I ~/озвучка/studio/tools/studio.py list -p observer -n 20
+python3 -I ~/озвучка/studio/tools/studio.py list -p myproject -n 20
 ```
 
 Models without the app (check / install):
@@ -81,7 +83,8 @@ Models without the app (check / install):
 - `app/` — SwiftUI app (SwiftPM); `make_app.sh` builds `Dubwright.app`.
 - `engines/` — Python workers the app talks to over JSON lines.
 - `setup/` — model manifest, frozen requirements, installer, cleanup agent script.
-- `tools/` — command-line helpers.
+- `tools/` — command-line helpers; `tools/build_site.py` and `tools/og_image.py` build the website.
+- `docs/` — the website (GitHub Pages): English at `/`, Russian at `/ru/`, with sitemap, robots.txt and structured data.
 - Personal data stays local and is not in git: `voices.json`, `groups.json`, `voices/`, `library/`, `recordings/`, `logs/`.
 
 ## Licenses

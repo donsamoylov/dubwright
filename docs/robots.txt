@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://donsamoylov.github.io/dubwright/sitemap.xml
