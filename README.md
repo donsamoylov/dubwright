@@ -1,12 +1,12 @@
 # Dubwright
 
-A Mac app for voicing characters with your own voice. You say a line the way it should sound, and Dubwright turns it into the character's voice: stress, intonation and emotion come from your recording, the timbre comes from the character.
+A Mac app for voicing characters. Say a line the way it should sound, or type it, and Dubwright turns it into the character's voice: from a recording, stress, intonation and emotion come from you; from text, Russian stress is placed automatically and you can fix any word.
 
 Everything runs locally on Apple Silicon. Nothing is uploaded anywhere.
 
 ## Install
 
-Requirements: macOS 14+, Apple Silicon, Xcode command line tools, about 12 GB of free disk space.
+Requirements: macOS 14+, Apple Silicon, Xcode command line tools, about 18 GB of free disk space.
 
 ```bash
 git clone https://github.com/donsamoylov/dubwright.git ~/озвучка/studio
@@ -20,15 +20,17 @@ git clone https://github.com/donsamoylov/dubwright.git ~/озвучка/studio
 open ~/озвучка/studio/Dubwright.app
 ```
 
-On first launch Dubwright downloads what it needs (Seed-VC code, two Python environments, voice models; about 10 GB from GitHub and Hugging Face) and shows only the download screen until everything is in place. Each model has its own license; the links are on that screen and in `setup/manifest.json`. An interrupted download continues on the next launch. **Dubwright → Models…** shows what is installed.
+On first launch Dubwright downloads what it needs (Seed-VC code, three Python environments, voice models; about 15 GB from GitHub and Hugging Face) and shows only the download screen until everything is in place. Each model has its own license; the links are on that screen and in `setup/manifest.json`. An interrupted download continues on the next launch. **Dubwright → Models…** shows what is installed.
 
 ## Models folder
 
 Models and Python environments live in `~/озвучка/models` (shared, outside the app bundle, so rebuilding the app does not download them again):
 
 - `seed-vc/` — Seed-VC code and checkpoints (voice conversion, GPL-3.0, run as a separate process)
-- `env-vc/`, `env-mlx/` — Python environments (made with `uv`, Python inside the same folder)
-- `hf/` — Hugging Face cache: Qwen3-TTS VoiceDesign and VoxCPM2 (voice from a description)
+- `env-vc/`, `env-mlx/`, `env-f5/` — Python environments (made with `uv`, Python inside the same folder)
+- `hf/` — Hugging Face cache: Qwen3-TTS VoiceDesign and VoxCPM2 (voice from a description, English text), Vocos vocoder
+- `espeech_sft256k/` — ESpeech-TTS-1 (Russian text with stress marks, Apache-2.0)
+- `ruaccent/` — RUAccent (automatic Russian stress, homographs, «ё»; Apache-2.0)
 
 **When Dubwright is deleted, this folder goes to the Trash.** The app installs a small LaunchAgent (`local.ozvuchka.dubwright.cleanup`) that watches the app bundle. When the bundle disappears, it waits two minutes, makes sure the app was not just rebuilt or moved (it also searches Spotlight for the bundle id outside the Trash), then moves `~/озвучка/models` to the Trash and removes itself. Your characters, recordings and takes in `~/озвучка/studio` are never touched.
 
@@ -40,8 +42,10 @@ Models and Python environments live in `~/озвучка/models` (shared, outsid
 - **Edit** replaces the sample, description or name; the character ID and takes stay.
 
 **Right: three steps.**
-1. **Your voice.** Record (⌘R) or use a file (drag it in). macOS asks for the microphone the first time.
-2. **Takes.** **Generate Takes** (⌘↩) makes three takes in the character's voice. ⟳ redoes a take, the trash icon removes it, **Clear** moves all takes of the character to the Trash.
+1. **Your line**, two tabs:
+   - **Audio** — record (⌘R) or use a file (drag it in). macOS asks for the microphone the first time.
+   - **Text** — pick the language and type the line. For Russian, every word gets its stress automatically (RUAccent, then the shared dictionary `~/озвучка/stress_dict.json`). Words with two possible stresses (за́мок / замо́к) are highlighted to check by meaning. Click any word to move its stress; the fix is remembered for all lines. Russian is spoken by ESpeech, English by VoxCPM2, both cloning the character's sample. ESpeech needs the words of the sample: if they are missing, Dubwright reads them with on-device speech recognition, or you type them in **Edit**.
+2. **Takes.** **Generate Take** (⌘↩) makes one take per click, with a percentage while it works. ⟳ redoes a take (same recording or text, new variant), the trash icon removes it, **Clear** moves all takes of the character to the Trash.
 3. **Export.** Check takes and export them to `~/Downloads/Dubwright` as `<Character> <ID>.wav`.
 
 ## How the voice is made
@@ -50,7 +54,9 @@ Models and Python environments live in `~/озвучка/models` (shared, outsid
 2. Seed-VC converts the voice. Pitch contour, stress and pauses come from your recording; the average pitch and range come from the character. The pitch track is smoothed first (median filter, octave-jump fix, gap fill), so a husky or creaky source voice does not turn into rasp in the character.
 3. The result is matched to the character's sample in tone and loudness (about −16 dB).
 
-Code: `engines/polish.py`, `engines/vc_worker.py`, `engines/mlx_worker.py`.
+From text: the line is spoken by the character's clone (ESpeech for Russian with a «+» before each stressed vowel, VoxCPM2 for English) and matched to the sample in tone and loudness the same way.
+
+Code: `engines/polish.py`, `engines/vc_worker.py`, `engines/mlx_worker.py`, `engines/esp_worker.py`, `engines/accent_worker.py`.
 
 ## Command line
 
@@ -80,4 +86,4 @@ Models without the app (check / install):
 
 ## Licenses
 
-Dubwright's own code: private. Downloaded components keep their own licenses (for example Seed-VC is GPL-3.0, VoxCPM2 is Apache-2.0); each one's page is linked in `setup/manifest.json` and on the download screen.
+Dubwright's own code: private. Downloaded components keep their own licenses (for example Seed-VC is GPL-3.0; VoxCPM2, ESpeech-TTS-1 and RUAccent are Apache-2.0); each one's page is linked in `setup/manifest.json` and on the download screen.

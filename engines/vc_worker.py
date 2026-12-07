@@ -26,7 +26,7 @@ SEED_VC = Path(os.environ.get("DUBWRIGHT_SEED_VC") or next(
 CFG = 0.7  # сила образца в диффузии
 
 
-def convert(I, models, s_np, r_np, steps, cfg, auto_f0, shift, seed):
+def convert(I, models, s_np, r_np, steps, cfg, auto_f0, shift, seed, prog=None):
     """Тело inference.main() Seed-VC без записи файла; вход и выход — моно 44,1 кГц (numpy)."""
     import numpy as np
     import torch
@@ -61,6 +61,22 @@ def convert(I, models, s_np, r_np, steps, cfg, auto_f0, shift, seed):
     prompt = model.length_regulator(S_ori, ylens=tl2, n_quantizers=3, f0=F0_ori)[0]
     win = max_context_window - mel2.size(2)
     done, chunks, prev = 0, [], None
+    # процент: шаги диффузии Seed-VC (tqdm внутри cfm.inference) по всем кускам
+    import modules.flow_matching as fm
+    n_chunks = max(1, -(-cond.size(1) // max(1, win - ov_f)))
+    seen = [0]
+    orig_tqdm = fm.tqdm
+
+    def counting(it, *a, **kw):
+        for x in it:
+            seen[0] += 1
+            if prog:
+                prog(0.1 + 0.85 * min(1.0, seen[0] / (n_chunks * max(1, steps))))
+            yield x
+
+    fm.tqdm = counting
+    if prog:
+        prog(0.1)
     while done < cond.size(1):
         cc = cond[:, done:done + win]
         last = done + win >= cond.size(1)
@@ -70,16 +86,19 @@ def convert(I, models, s_np, r_np, steps, cfg, auto_f0, shift, seed):
         w = vocoder_fn(vt.float().cpu()).squeeze()[None, :]
         if prev is None and last:
             chunks.append(w[0].cpu().numpy())
+            fm.tqdm = orig_tqdm
             break
         if prev is None:
             chunks.append(w[0, :-ov_w].cpu().numpy())
         elif last:
             chunks.append(I.crossfade(prev.cpu().numpy(), w[0].cpu().numpy(), ov_w))
+            fm.tqdm = orig_tqdm
             break
         else:
             chunks.append(I.crossfade(prev.cpu().numpy(), w[0, :-ov_w].cpu().numpy(), ov_w))
         prev = w[0, -ov_w:]
         done += vt.size(2) - ov_f
+    fm.tqdm = orig_tqdm
     return np.concatenate(chunks).astype("float32"), sr
 
 
@@ -107,15 +126,23 @@ def main():
             src = polish.prepare(src, sr)
         for k in range(1, n + 1):
             seed = int(job.get("seed", 0)) + k
+            last = [-1.0]
+
+            def prog(p, _k=k):
+                p = ((_k - 1) + p) / n
+                if p - last[0] >= 0.01:
+                    last[0] = p
+                    out(event="progress", pct=round(p, 3))
+
             with torch.no_grad():
                 y, sr = convert(I, models, src, ref, int(job.get("steps", 50)), float(job.get("cfg", CFG)),
-                                bool(job.get("auto_f0", True)), float(job.get("shift", 0)), seed)
+                                bool(job.get("auto_f0", True)), float(job.get("shift", 0)), seed, prog)
             if clean:
                 y = polish.finish(y, ref, sr)
             p = od / f"{job.get('name', 'vc')}_{k}.wav"
             sf.write(p, y, sr)
             out(event="take", k=k, path=str(p), sr=sr, sec=round(len(y) / sr, 2), seed=seed, engine="seedvc")
-            out(event="progress", done=k, total=n)
+            out(event="progress", pct=round(k / n, 3))
 
     serve({"vc": vc}, engine="seedvc")
 

@@ -37,14 +37,16 @@ struct MainView: View {
                     ScrollView {
                         VStack(spacing: 12) {
                             header(v)
-                            Step(n: 1, title: "Your voice", hint: "Say the line the way it should sound: stress, intonation, emotion.",
-                                 done: store.recording != nil) { recorder }
+                            Step(n: 1, title: "Your line", hint: lineHint, done: lineReady) { source }
                                 .dropDestination(for: URL.self) { urls, _ in
                                     guard let u = urls.first else { return false }
+                                    store.mode = .audio
                                     store.importRecording(u)
                                     return true
                                 }
-                            Step(n: 2, title: "Takes", hint: "Your recording in the character's voice.", done: !store.takes(for: v).isEmpty) { takes }
+                            Step(n: 2, title: "Takes", hint: store.mode == .text ? "The text in the character's voice, one take per click."
+                                 : "Your recording in the character's voice, one take per click.",
+                                 done: !store.takes(for: v).isEmpty) { takes }
                             Step(n: 3, title: "Export", done: false) { download }
                         }
                         .padding(20)
@@ -62,6 +64,7 @@ struct MainView: View {
             }
         }
         .sheet(isPresented: $showNew) { NewVoiceSheet(group: newInGroup) }
+        .onAppear { store.scheduleAccent() }  // текст с прошлого раза: расставить ударения
         .sheet(item: $editing) { v in NewVoiceSheet(editing: v) }
         .alert(deleteTitle, isPresented: $confirmDelete) {
             Button("Delete", role: .destructive) { if let v = store.voice { store.deleteVoice(v) } }
@@ -243,6 +246,68 @@ struct MainView: View {
 
     // MARK: 2
 
+    private var lineHint: String {
+        if store.mode == .audio { return "Say the line the way it should sound: stress, intonation, emotion." }
+        return store.lang == "ru" ? "Type the line. Stress is placed automatically; click a word to move it." : "Type the line."
+    }
+
+    private var lineReady: Bool {
+        store.mode == .audio ? store.recording != nil : !store.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var source: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Picker("", selection: $store.mode) {
+                Text("Audio").tag(Store.SourceMode.audio)
+                Text("Text").tag(Store.SourceMode.text)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 200)
+            .disabled(rec.recording)
+            if store.mode == .audio { recorder } else { textInput }
+        }
+    }
+
+    private var textInput: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Picker("Language", selection: $store.lang) {
+                    Text("Russian").tag("ru")
+                    Text("English").tag("en")
+                }
+                .frame(width: 190)
+                if store.lang == "ru" && store.accenting { ProgressView().controlSize(.small) }
+                Spacer()
+            }
+            TextEditor(text: $store.text)
+                .font(.body)
+                .scrollContentBackground(.hidden)
+                .padding(6)
+                .frame(minHeight: 56, maxHeight: 110)
+                .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
+            if store.lang == "ru" && !store.tokens.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Stress").font(.callout.bold())
+                    FlowLayout(spacing: 0, lineSpacing: 6) {
+                        ForEach(store.tokens) { tok in
+                            if tok.isWord { WordChip(tok: tok) } else { Text(tok.text).font(.title3) }
+                        }
+                    }
+                    HStack(spacing: 6) {
+                        Circle().fill(Color.orange.opacity(0.35)).frame(width: 9, height: 9)
+                        Text("two possible stresses, check by meaning. A fix is remembered for all lines.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
+            }
+        }
+    }
+
     private var recorder: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
@@ -285,14 +350,18 @@ struct MainView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Button { store.generate() } label: {
-                    Label("Generate Takes", systemImage: "waveform").frame(minWidth: 190)
+                    Label("Generate Take", systemImage: "waveform").frame(minWidth: 170)
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
-                .disabled(store.recording == nil || store.voice == nil || store.busy || rec.recording || !store.redoing.isEmpty)
+                .disabled(!canGenerate)
                 .keyboardShortcut(.return, modifiers: .command)
-                if store.busy { ProgressView().controlSize(.small) }
-                if store.recording == nil { Text("Record your voice first").foregroundStyle(.secondary) }
+                if store.busy, let p = store.progress {
+                    ProgressView(value: p).frame(width: 140)
+                    Text("\(Int((p * 100).rounded()))%").monospacedDigit().foregroundStyle(.secondary)
+                } else if let why = generateHint {
+                    Text(why).foregroundStyle(.secondary)
+                }
                 Spacer()
                 let n = store.takes(for: store.voice).count
                 if n > 0 {
@@ -320,6 +389,18 @@ struct MainView: View {
                 .background(RoundedRectangle(cornerRadius: 8).fill(Color(nsColor: .textBackgroundColor)))
             }
         }
+    }
+
+    private var canGenerate: Bool {
+        guard store.voice != nil, !store.busy, !rec.recording, store.redoing.isEmpty else { return false }
+        return generateHint == nil
+    }
+
+    private var generateHint: String? {
+        if store.mode == .audio { return store.recording == nil ? "Record your voice first" : nil }
+        if store.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Type the line first" }
+        if store.lang == "ru" && (store.accenting || store.tokens.isEmpty) { return "Placing stress…" }
+        return nil
     }
 
     // MARK: 4
@@ -404,16 +485,21 @@ struct TakeRow: View {
                             .background(Capsule().fill(Color.accentColor.opacity(0.2))) }
                     }
                     Text("\(t.id) · \(when)").font(.caption).foregroundStyle(.secondary)
+                    if let m = t.markup, t.recording == nil {
+                        Text(stressed(m)).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                            .help(stressed(m))
+                    }
                 }
                 .frame(width: 150, alignment: .leading)
             }
             if store.redoing.contains(t.id) {
-                ProgressView().controlSize(.small).frame(width: 22)
+                Text("\(Int(((store.redoProgress[t.id] ?? 0) * 100).rounded()))%")
+                    .font(.caption).monospacedDigit().foregroundStyle(.secondary).frame(width: 34)
             } else {
                 Button { store.redo(t, player: player) } label: { Image(systemName: "arrow.clockwise") }
                     .buttonStyle(.borderless)
                     .frame(width: 22)
-                    .help("Redo the take: same recording, new variant (same ID)")
+                    .help("Redo the take: same recording or text, new variant (same ID)")
                     .disabled(store.busy)
             }
             Button { if player.current == t.wav { player.stop() }; store.trash(t) } label: { Image(systemName: "trash") }
@@ -454,5 +540,102 @@ struct TakeRow: View {
         o.locale = Locale(identifier: "en_US")
         o.dateFormat = Calendar.current.isDateInToday(d) ? "HH:mm" : "MMM d HH:mm"
         return o.string(from: d)
+    }
+}
+
+/// «+» перед гласной → знак ударения над ней (для показа)
+func stressed(_ s: String) -> String {
+    var out = "", mark = false
+    for ch in s {
+        if ch == "+" { mark = true; continue }
+        out.append(ch)
+        if mark { out.append("\u{0301}"); mark = false }
+    }
+    return out
+}
+
+/// Слово с ударением: ударная гласная выделена; щелчок — выбрать другую гласную.
+struct WordChip: View {
+    @EnvironmentObject var store: Store
+    let tok: StressToken
+    @State private var open = false
+
+    var body: some View {
+        let choosable = tok.vowelCount > 1 && tok.options.count > 1
+        Button { if choosable { open = true } } label: {
+            styled(tok.text)
+                .font(.title3)
+                .padding(.horizontal, tok.homo && tok.src != "user" ? 2 : 0)
+                .background(RoundedRectangle(cornerRadius: 4).fill(tok.homo && tok.src != "user" ? Color.orange.opacity(0.3) : .clear))
+        }
+        .buttonStyle(.plain)
+        .help(choosable ? (tok.homo ? "Two possible stresses: check by meaning" : "Click to move the stress") : "")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(tok.options, id: \.self) { f in
+                    Button {
+                        store.setStress(tok.id, form: f)
+                        open = false
+                    } label: {
+                        HStack {
+                            styled(f).font(.title3)
+                            Spacer(minLength: 16)
+                            if f == tok.text { Image(systemName: "checkmark") }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, 3)
+                }
+            }
+            .padding(12)
+            .frame(minWidth: 140)
+        }
+    }
+
+    /// ударная гласная — цветом и знаком ударения
+    private func styled(_ w: String) -> Text {
+        var t = Text("")
+        var mark = false
+        for ch in w {
+            if ch == "+" { mark = true; continue }
+            if mark && tok.vowelCount > 1 {
+                t = t + Text(String(ch) + "\u{0301}").bold().foregroundColor(.accentColor)
+            } else {
+                t = t + Text(String(ch))
+            }
+            mark = false
+        }
+        return t
+    }
+}
+
+/// Раскладка по строкам с переносом (слова текста).
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 4
+    var lineSpacing: CGFloat = 4
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let maxW = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, lineH: CGFloat = 0, w: CGFloat = 0
+        for s in subviews {
+            let sz = s.sizeThatFits(.unspecified)
+            if x + sz.width > maxW && x > 0 { x = 0; y += lineH + lineSpacing; lineH = 0 }
+            x += sz.width + spacing
+            lineH = max(lineH, sz.height)
+            w = max(w, x)
+        }
+        return CGSize(width: min(w, maxW), height: y + lineH)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x: CGFloat = 0, y: CGFloat = 0, lineH: CGFloat = 0
+        for s in subviews {
+            let sz = s.sizeThatFits(.unspecified)
+            if x + sz.width > bounds.width && x > 0 { x = 0; y += lineH + lineSpacing; lineH = 0 }
+            s.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + y), proposal: .unspecified)
+            x += sz.width + spacing
+            lineH = max(lineH, sz.height)
+        }
     }
 }

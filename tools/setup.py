@@ -67,6 +67,8 @@ def present(it, by_id):
         return any((P(p) / "inference.py").exists() for p in [it["path"]] + it.get("alt", []))
     if k == "env":
         return env_python(it) is not None
+    if "dir" in it:  # обычная папка: все файлы на месте
+        return all((P(it["dir"]) / f).exists() for f in it.get("files", []))
     return snapshot(it) is not None
 
 
@@ -132,12 +134,13 @@ def do_env(it):
 DL = """
 import sys, json
 from huggingface_hub import hf_hub_download, snapshot_download
-repo, cache, files = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
-if files:
-    for f in files:
-        hf_hub_download(repo_id=repo, filename=f, cache_dir=cache)
+repo, spec = sys.argv[1], json.loads(sys.argv[2])
+where = {k: spec[k] for k in ("cache_dir", "local_dir") if spec.get(k)}
+if spec.get("files"):
+    for f in spec["files"]:
+        hf_hub_download(repo_id=repo, filename=f, **where)
 else:
-    snapshot_download(repo_id=repo, cache_dir=cache)
+    snapshot_download(repo_id=repo, allow_patterns=spec.get("allow"), ignore_patterns=spec.get("ignore"), **where)
 """
 
 
@@ -145,11 +148,18 @@ def do_model(it, by_id):
     py = env_python(by_id[it["env"]])
     if py is None:
         raise RuntimeError(f"environment {it['env']} is missing")
-    cache = P(it["cache"])
-    cache.mkdir(parents=True, exist_ok=True)
-    folder = cache / ("models--" + it["repo"].replace("/", "--"))
+    if "dir" in it:  # в обычную папку (ESpeech, RUAccent)
+        folder = P(it["dir"])
+        folder.mkdir(parents=True, exist_ok=True)
+        spec = {"local_dir": str(folder), "files": None if it.get("allow") else it.get("files"),
+                "allow": it.get("allow"), "ignore": it.get("ignore")}
+    else:
+        cache = P(it["cache"])
+        cache.mkdir(parents=True, exist_ok=True)
+        folder = cache / ("models--" + it["repo"].replace("/", "--"))
+        spec = {"cache_dir": str(cache), "files": it.get("files")}
     env = dict(os.environ, HF_HUB_DISABLE_PROGRESS_BARS="1", HF_HUB_OFFLINE="0")
-    p = subprocess.Popen([str(py), "-c", DL, it["repo"], str(cache), json.dumps(it.get("files"))],
+    p = subprocess.Popen([str(py), "-c", DL, it["repo"], json.dumps(spec)],
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
     stop = threading.Event()
 

@@ -65,8 +65,9 @@ struct Take: Codable, Identifiable, Hashable {
     var take: Int
     var star: Bool
     var recording: String?      // запись, по которой сделан дубль
-    var markup: String?         // старые дубли по тексту
+    var markup: String?         // текст дубля по тексту (с «+» у русского)
     var from: String?
+    var lang: String? = nil     // язык дубля по тексту: ru / en
 
     var folder: URL { Paths.library.appendingPathComponent(id) }
     var wav: URL { folder.appendingPathComponent("take.wav") }
@@ -77,4 +78,44 @@ func isoNow() -> String {
     f.formatOptions = [.withInternetDateTime]
     f.timeZone = .current
     return f.string(from: Date())
+}
+
+/// Кусок русского текста: слово с «+» перед ударной гласной или то, что между словами.
+struct StressToken: Identifiable, Hashable {
+    let id: Int
+    var text: String
+    var isWord: Bool
+    var src: String      // dict — из словаря, model — RUAccent, user — выбрано вручную, one — один слог
+    var homo: Bool       // омограф: ударение зависит от смысла, проверить
+
+    static let vowels = Set("аеёиоуыэюяАЕЁИОУЫЭЮЯ")
+
+    var plain: String { text.replacingOccurrences(of: "+", with: "") }
+    var vowelCount: Int { plain.filter { Self.vowels.contains($0) }.count }
+
+    /// варианты ударения: «+» перед каждой гласной (с «ё» ударение одно — на ней)
+    var options: [String] {
+        let p = Array(plain)
+        if p.contains(where: { $0 == "ё" || $0 == "Ё" }) { return [plain] }
+        return p.indices.filter { Self.vowels.contains(p[$0]) }.map { i in String(p[..<i]) + "+" + String(p[i...]) }
+    }
+
+    /// ключ словаря: строчными, без «+», «ё» как «е»
+    static func key(_ w: String) -> String {
+        w.replacingOccurrences(of: "+", with: "").lowercased().replacingOccurrences(of: "ё", with: "е")
+    }
+
+    /// наложить форму (строчными, с «+») на слово с сохранением регистра
+    static func apply(_ word: String, _ form: String) -> String {
+        let plain = Array(word.replacingOccurrences(of: "+", with: ""))
+        var out = "", i = 0
+        for ch in form {
+            if ch == "+" { out.append("+"); continue }
+            guard i < plain.count else { return word }
+            let o = plain[i]
+            if ch == "ё" { out.append(o.isUppercase ? "Ё" : "ё") } else { out.append(o) }
+            i += 1
+        }
+        return i == plain.count ? out : word
+    }
 }

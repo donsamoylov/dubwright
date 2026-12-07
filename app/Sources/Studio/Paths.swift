@@ -27,6 +27,11 @@ enum Paths {
     static var pyMLX: URL {
         first([models.appendingPathComponent("env-mlx/bin/python"), oz.appendingPathComponent("observer/.venv/bin/python")])
     }
+    static var pyF5: URL { models.appendingPathComponent("env-f5/bin/python") }
+    static var espeech: URL { models.appendingPathComponent("espeech_sft256k") }
+    static var ruaccent: URL { models.appendingPathComponent("ruaccent") }
+    /// общий словарь русских ударений проекта «озвучка» (его же правит tools/stress.py)
+    static let stressDict = oz.appendingPathComponent("stress_dict.json")
     /// кэш моделей MLX: в папке моделей, если она уже там; иначе обычный кэш Hugging Face
     static var hfCache: URL? {
         let u = models.appendingPathComponent("hf")

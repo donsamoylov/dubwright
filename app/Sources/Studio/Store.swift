@@ -13,7 +13,25 @@ final class Store: ObservableObject {
     @Published var recordingSec: Double = 0
     @Published var picked: Set<String> = []
     @Published var redoing: Set<String> = []     // дубли, которые сейчас переделываются
+    @Published var redoProgress: [String: Double] = [:]
     @Published var busy = false
+    @Published var progress: Double? = nil       // доля готовности текущего дубля
+    /// откуда берется реплика: своя запись или текст
+    enum SourceMode: String { case audio, text }
+    @Published var mode = SourceMode(rawValue: UserDefaults.standard.string(forKey: "sourceMode") ?? "") ?? .audio {
+        didSet { UserDefaults.standard.set(mode.rawValue, forKey: "sourceMode"); scheduleAccent() }
+    }
+    @Published var text = UserDefaults.standard.string(forKey: "text") ?? "" {
+        didSet { UserDefaults.standard.set(text, forKey: "text"); if text != oldValue { scheduleAccent() } }
+    }
+    /// язык текста: ru — ESpeech с ударениями, en — VoxCPM2
+    @Published var lang = UserDefaults.standard.string(forKey: "lang") ?? "ru" {
+        didSet { UserDefaults.standard.set(lang, forKey: "lang"); scheduleAccent() }
+    }
+    @Published var tokens: [StressToken] = []    // русский текст по словам с ударениями
+    @Published var accenting = false
+    private var overrides: [String: String] = [:] // выбор владельца для слов этого текста (ключ → форма)
+    private var accentTask: Task<Void, Never>?
     @Published var status = ""
     @Published var error: String? = nil
     @Published var lastBatch: String? = nil
@@ -243,7 +261,7 @@ final class Store: ObservableObject {
     }
 
     /// сохранить персонажа: образец переводится в WAV и кладется в studio/voices/<проект>/
-    func addVoice(name: String, project: String, wav: URL, prompt: String?, group: String? = nil) throws {
+    func addVoice(name: String, project: String, wav: URL, prompt: String?, group: String? = nil, sampleText: String = "") throws {
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { throw StudioError("a name is required") }
         let dir = Paths.voiceFiles.appendingPathComponent(project)
@@ -255,7 +273,7 @@ final class Store: ObservableObject {
         var n = 2
         while registry.voices.contains(where: { $0.id == id }) { id = "\(project).\(clean.lowercased())_\(n)"; n += 1 }
         let v = Voice(id: id, project: project, name: clean, about: byPrompt ? prompt : "voice from a sample",
-                      fx: nil, refs: ["ru": VoiceRef(wav: dst.path, text: byPrompt ? Store.samplePhrase : "", engine: "sample")],
+                      fx: nil, refs: ["ru": VoiceRef(wav: dst.path, text: byPrompt ? Store.samplePhrase : sampleText.trimmingCharacters(in: .whitespacesAndNewlines), engine: "sample")],
                       seeded: nil, prompt: byPrompt ? prompt : nil, created: isoNow())
         registry.voices.append(v)
         registry.removed?.removeAll { $0 == id }
@@ -290,7 +308,7 @@ final class Store: ObservableObject {
 
     /// изменить персонажа: имя, образец (новый файл) и промт. Прежний образец приложения — в корзину,
     /// образцы проектов (не из приложения) не трогаем. ID персонажа прежний, дубли остаются.
-    func updateVoice(_ v: Voice, name: String, wav: URL, prompt: String?) throws {
+    func updateVoice(_ v: Voice, name: String, wav: URL, prompt: String?, sampleText: String? = nil) throws {
         guard let i = registry.voices.firstIndex(where: { $0.id == v.id }) else { return }
         let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { throw StudioError("a name is required") }
@@ -306,8 +324,13 @@ final class Store: ObservableObject {
             if ownsSample(v), let old = v.sample {
                 try? FileManager.default.trashItem(at: URL(fileURLWithPath: old), resultingItemURL: nil)
             }
-            nv.refs = ["ru": VoiceRef(wav: dst.path, text: byPrompt ? Store.samplePhrase : "", engine: "sample")]
+            let said = (sampleText ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            nv.refs = ["ru": VoiceRef(wav: dst.path, text: byPrompt ? Store.samplePhrase : said, engine: "sample")]
             if !byPrompt { nv.about = "voice from a sample" }
+        } else if let said = sampleText?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  let k = nv.refs["ru"] != nil ? "ru" : nv.refs.keys.sorted().first,
+                  let r = nv.refs[k], r.text.replacingOccurrences(of: "+", with: "") != said {
+            nv.refs[k]?.text = said  // поправили текст образца: ударения расставятся заново
         }
         nv.prompt = byPrompt ? p : nil
         if byPrompt { nv.about = p }
@@ -343,50 +366,168 @@ final class Store: ObservableObject {
         if let u = openAudio("Replace recording") { importRecording(u) }
     }
 
+    // MARK: текст и ударения
+
+    /// русский текст с «+» перед ударными гласными (то, что уйдет в ESpeech)
+    var marked: String { tokens.map(\.text).joined() }
+
+    /// разметить текст через полсекунды после последней правки
+    func scheduleAccent() {
+        accentTask?.cancel()
+        guard mode == .text, lang == "ru" else { return }
+        let t = text
+        guard !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { tokens = []; accenting = false; return }
+        accenting = true
+        accentTask = Task {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if Task.isCancelled { return }
+            do {
+                let evs = try await engines.accent.run(["op": "accent", "text": t])
+                if Task.isCancelled || t != text { return }
+                let raw = evs.first(where: { $0["event"] as? String == "accent" })?["tokens"] as? [[String: Any]] ?? []
+                tokens = raw.enumerated().map { i, x in
+                    if let w = x["w"] as? String {
+                        var tok = StressToken(id: i, text: w, isWord: true, src: x["src"] as? String ?? "model",
+                                              homo: x["homo"] as? Bool ?? false)
+                        if let f = overrides[StressToken.key(w)] { tok.text = StressToken.apply(w, f); tok.src = "user" }
+                        return tok
+                    }
+                    return StressToken(id: i, text: x["t"] as? String ?? "", isWord: false, src: "", homo: false)
+                }
+            } catch {
+                if !Task.isCancelled { self.error = "Stress marks: \(error.localizedDescription)" }
+            }
+            if !Task.isCancelled { accenting = false }
+        }
+    }
+
+    /// владелец выбрал ударение в слове: в этом тексте сразу, в общий словарь — на будущее
+    func setStress(_ id: Int, form: String) {
+        guard let i = tokens.firstIndex(where: { $0.id == id }) else { return }
+        let lower = form.lowercased()
+        let k = StressToken.key(form)
+        overrides[k] = lower
+        for j in tokens.indices where tokens[j].isWord && StressToken.key(tokens[j].text) == k {
+            tokens[j].text = StressToken.apply(tokens[j].text, lower)
+            tokens[j].src = "user"
+        }
+        _ = i
+        Task {
+            do { _ = try await engines.accent.run(["op": "learn", "form": lower]) } catch {
+                self.error = "Stress dictionary: \(error.localizedDescription)"
+            }
+        }
+    }
+
     // MARK: 3. дубли
 
-    func generate(n: Int = 3) {
-        guard let v = voice, let rec = recording, let sample = v.sample, !busy else { return }
+    /// один дубль за нажатие: по записи (Seed-VC) или по тексту (ESpeech для русского, VoxCPM2 для английского)
+    func generate() {
+        guard let v = voice, !busy else { return }
         guard let project = registry.projects[v.project] else { error = "project \(v.project) not found"; return }
+        let fromText = mode == .text
+        if fromText {
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            if lang == "ru" && (accenting || tokens.isEmpty) { error = "Stress marks are not ready yet"; return }
+        } else {
+            guard recording != nil, v.sample != nil else { return }
+        }
         busy = true
+        progress = 0
         error = nil
         let batch = "B-" + String(Int(Date().timeIntervalSince1970))
-        let tmp = Paths.tmp.appendingPathComponent(batch)
-        try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-        let seed = Int.random(in: 1000..<90000)
-        status = engines.states["seedvc"] == .ready ? "Making takes in \(v.name)’s voice…" : "Loading the model (about a minute the first time)…"
+        let markup = fromText ? (lang == "ru" ? marked : text.trimmingCharacters(in: .whitespacesAndNewlines)) : nil
+        let language = lang
+        let rec = recording
         Task {
             do {
-                _ = try await engines.vc.run(["op": "vc", "source": rec.path, "ref": sample, "takes": n, "seed": seed,
-                                              "out_dir": tmp.path, "name": "take"]) { [weak self] ev in
-                    guard ev["event"] as? String == "take", let path = ev["path"] as? String else { return }
-                    let k = ev["k"] as? Int ?? 1, sd = ev["seed"] as? Int ?? seed, sec = ev["sec"] as? Double ?? 0
-                    Task { @MainActor in
-                        self?.storeTake(path, voice: v, prefix: project.prefix, batch: batch, k: k, seed: sd, sec: sec, rec: rec)
-                        self?.status = "Take \(k) of \(n) ready"
-                    }
-                }
-                status = "Done: \(n) takes in \(v.name)’s voice"
+                let ev = try await makeTake(v, rec: fromText ? nil : rec, markup: markup, lang: language,
+                                            tag: batch) { [weak self] p in self?.progress = p }
+                storeTake(ev, voice: v, prefix: project.prefix, batch: batch, rec: fromText ? nil : rec,
+                          markup: markup, lang: fromText ? language : nil)
+                status = "Take ready in \(v.name)’s voice"
                 lastBatch = batch
             } catch {
                 self.error = error.localizedDescription
                 status = ""
             }
-            if (try? FileManager.default.contentsOfDirectory(atPath: tmp.path))?.isEmpty == true {
-                try? FileManager.default.removeItem(at: tmp)
-            }
             busy = false
+            progress = nil
         }
     }
 
-    private func storeTake(_ path: String, voice v: Voice, prefix: String, batch: String, k: Int, seed: Int, sec: Double, rec: URL) {
+    /// сделать один дубль во временной папке; вернуть событие take (path, sec, seed, engine)
+    private func makeTake(_ v: Voice, rec: URL?, markup: String?, lang: String, tag: String,
+                          onProgress: @escaping (Double) -> Void) async throws -> [String: Any] {
+        let tmp = Paths.tmp.appendingPathComponent(tag)
+        try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        let seed = Int.random(in: 1000..<90000)
+        let onEvent: ([String: Any]) -> Void = { ev in
+            if ev["event"] as? String == "progress", let p = ev["pct"] as? Double {
+                Task { @MainActor in onProgress(p) }
+            }
+        }
+        var evs: [[String: Any]]
+        if let markup {
+            if lang == "ru" {
+                let (ref, refText) = try await russianRef(v)
+                status = engines.states["espeech"] == .ready ? "Making a take in \(v.name)’s voice…" : "Loading the Russian speech model…"
+                evs = try await engines.esp.run(["op": "tts", "ref": ref, "ref_text": refText, "text": markup, "seed": seed,
+                                                 "out_dir": tmp.path, "name": "take"], onEvent: onEvent)
+            } else {
+                guard let ref = v.refs["en"]?.wav ?? v.sample else { throw StudioError("\(v.name) has no voice sample") }
+                status = engines.states["mlx"] == .ready ? "Making a take in \(v.name)’s voice…" : "Loading the speech model…"
+                evs = try await engines.mlx.run(["op": "vox", "ref": ref, "text": markup, "takes": 1, "seed": seed, "level": true,
+                                                 "out_dir": tmp.path, "name": "take"], onEvent: onEvent)
+            }
+        } else {
+            guard let rec, let sample = v.sample else { throw StudioError("record your voice first") }
+            status = engines.states["seedvc"] == .ready ? "Making a take in \(v.name)’s voice…" : "Loading the model (about a minute the first time)…"
+            evs = try await engines.vc.run(["op": "vc", "source": rec.path, "ref": sample, "takes": 1, "seed": seed,
+                                            "out_dir": tmp.path, "name": "take"], onEvent: onEvent)
+        }
+        guard let ev = evs.first(where: { $0["event"] as? String == "take" && $0["path"] != nil }) else {
+            throw StudioError("the engine returned no take")
+        }
+        return ev
+    }
+
+    /// образец и его текст с ударениями для ESpeech; текста нет — распознать на этом Mac и запомнить
+    private func russianRef(_ v: Voice) async throws -> (String, String) {
+        let key = v.refs["ru"] != nil ? "ru" : (v.refs.keys.sorted().first ?? "ru")
+        guard let r = v.refs[key] else { throw StudioError("\(v.name) has no voice sample") }
+        var t = r.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty {
+            status = "Reading the voice sample of \(v.name)…"
+            t = try await transcribe(URL(fileURLWithPath: r.wav), locale: "ru-RU")
+            if let i = registry.voices.firstIndex(where: { $0.id == v.id }) {
+                registry.voices[i].refs[key]?.text = t
+                saveVoices()
+            }
+        }
+        if !t.contains("+") {
+            let evs = try await engines.accent.run(["op": "accent", "text": t])
+            if let m = evs.first(where: { $0["event"] as? String == "accent" })?["marked"] as? String { t = m }
+        }
+        return (r.wav, t)
+    }
+
+    private func storeTake(_ ev: [String: Any], voice v: Voice, prefix: String, batch: String, rec: URL?,
+                           markup: String?, lang: String?) {
+        guard let path = ev["path"] as? String else { return }
         do {
             let id = try allocateID(prefix: prefix)
             try FileManager.default.moveItem(at: URL(fileURLWithPath: path),
                                              to: Paths.library.appendingPathComponent(id).appendingPathComponent("take.wav"))
-            save(Take(id: id, project: v.project, voice: v.id, voiceName: v.name, engine: "seedvc", seed: seed, sec: sec,
-                      created: isoNow(), batch: batch, take: k, star: false, recording: rec.path, markup: nil, from: "app"))
+            let n = (takes(for: v).map(\.take).max() ?? 0) + 1
+            save(Take(id: id, project: v.project, voice: v.id, voiceName: v.name, engine: ev["engine"] as? String ?? "seedvc",
+                      seed: ev["seed"] as? Int ?? 0, sec: ev["sec"] as? Double ?? 0, created: isoNow(), batch: batch, take: n,
+                      star: false, recording: rec?.path, markup: markup, from: markup == nil ? "app" : "text", lang: lang))
         } catch { self.error = "take was not saved: \(error.localizedDescription)" }
+        let tmp = URL(fileURLWithPath: path).deletingLastPathComponent()
+        if (try? FileManager.default.contentsOfDirectory(atPath: tmp.path))?.isEmpty == true {
+            try? FileManager.default.removeItem(at: tmp)
+        }
     }
 
     /// заменить звук дубля: прежний take.wav — в корзину под именем «<ID> было …», ID и номер прежние
@@ -402,48 +543,51 @@ final class Store: ObservableObject {
         try fm.moveItem(at: new, to: t.wav)
     }
 
-    /// переделать дубль: та же запись и тот же персонаж, новое зерно
+    /// переделать дубль: та же запись (или тот же текст) и тот же персонаж, новое зерно
     func redo(_ t: Take, player: Player) {
         guard !busy, !redoing.contains(t.id) else { return }
-        guard let v = registry.voices.first(where: { $0.id == t.voice }), let sample = v.sample else {
+        guard let v = registry.voices.first(where: { $0.id == t.voice }), v.sample != nil else {
             error = "character \(t.voiceName) no longer exists"; return
         }
-        guard let rec = t.recording.map({ URL(fileURLWithPath: $0) }) ?? recording,
-              FileManager.default.fileExists(atPath: rec.path) else { error = "the recording \(t.id) was made from is gone"; return }
+        let byText = t.recording == nil && t.markup != nil
+        var rec: URL? = nil
+        if !byText {
+            guard let r = t.recording.map({ URL(fileURLWithPath: $0) }) ?? recording,
+                  FileManager.default.fileExists(atPath: r.path) else { error = "the recording \(t.id) was made from is gone"; return }
+            rec = r
+        }
         redoing.insert(t.id)
+        redoProgress[t.id] = 0
         error = nil
-        let tmp = Paths.tmp.appendingPathComponent("R-\(t.id)-\(Int(Date().timeIntervalSince1970))")
-        try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
-        let seed = Int.random(in: 1000..<90000)
         status = "Redoing \(t.id)…"
         Task {
             do {
-                let evs = try await engines.vc.run(["op": "vc", "source": rec.path, "ref": sample, "takes": 1, "seed": seed,
-                                                    "out_dir": tmp.path, "name": "take"]) { _ in }
-                guard let ev = evs.first(where: { $0["path"] != nil }), let path = ev["path"] as? String else {
-                    throw StudioError("the engine returned no take")
+                let ev = try await makeTake(v, rec: rec, markup: byText ? t.markup : nil, lang: t.lang ?? "ru",
+                                            tag: "R-\(t.id)-\(Int(Date().timeIntervalSince1970))") { [weak self] p in
+                    self?.redoProgress[t.id] = p
                 }
+                guard let path = ev["path"] as? String else { throw StudioError("the engine returned no take") }
                 if player.current == t.wav { player.stop() }
                 try swapAudio(t, with: URL(fileURLWithPath: path))
+                let tmp = URL(fileURLWithPath: path).deletingLastPathComponent()
+                if (try? FileManager.default.contentsOfDirectory(atPath: tmp.path))?.isEmpty == true {
+                    try? FileManager.default.removeItem(at: tmp)
+                }
                 var nt = t
-                nt.seed = ev["seed"] as? Int ?? seed
+                nt.seed = ev["seed"] as? Int ?? t.seed
                 nt.sec = ev["sec"] as? Double ?? audioSeconds(t.wav)
                 nt.created = isoNow()
-                nt.engine = "seedvc"
-                nt.recording = rec.path
-                nt.from = "app"
+                nt.engine = ev["engine"] as? String ?? t.engine
+                nt.recording = rec?.path
+                nt.from = byText ? "text" : "app"
                 save(nt)
                 status = "\(t.id) redone"
             } catch {
                 self.error = "\(t.id): \(error.localizedDescription)"
                 status = ""
             }
-            if (try? FileManager.default.contentsOfDirectory(atPath: tmp.path))?.isEmpty == true {
-                try? FileManager.default.removeItem(at: tmp)  // пустая временная папка
-            } else {
-                try? FileManager.default.trashItem(at: tmp, resultingItemURL: nil)
-            }
             redoing.remove(t.id)
+            redoProgress[t.id] = nil
         }
     }
 

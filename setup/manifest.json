@@ -1,5 +1,5 @@
 {
- "_about": "What Dubwright needs on this computer. Read by the app (check, download screen) and tools/setup.py (install). Everything goes to ~/озвучка/models; the app removes that folder when Dubwright.app is deleted. alt — older locations on this Mac. Sizes are approximate, MB.",
+ "_about": "What Dubwright needs on this computer. Read by the app (check, download screen) and tools/setup.py (install). Everything goes to ~/озвучка/models; the app removes that folder when Dubwright.app is deleted. alt — older locations on this Mac. Sizes are approximate, MB. cache — Hugging Face cache layout; dir — plain folder (files / allow patterns).",
  "items": [
   {
    "id": "seedvc-code",
@@ -140,6 +140,78 @@
    "license": "Apache-2.0",
    "alt": [
     "~/.cache/huggingface/hub"
+   ]
+  },
+  {
+   "id": "env-f5",
+   "kind": "env",
+   "title": "ESpeech environment (Python 3.11, PyTorch, RUAccent)",
+   "size_mb": 1700,
+   "python": "3.11",
+   "path": "~/озвучка/models/env-f5",
+   "requirements": "setup/requirements-f5.txt",
+   "alt": [
+    "~/озвучка/observer/.venv_f5"
+   ]
+  },
+  {
+   "id": "espeech",
+   "kind": "model",
+   "title": "ESpeech-TTS-1 — Russian speech from text, with stress",
+   "size_mb": 2570,
+   "env": "env-f5",
+   "repo": "ESpeech/ESpeech-TTS-1_SFT-256K",
+   "dir": "~/озвучка/models/espeech_sft256k",
+   "files": [
+    "espeech_tts_256k.pt",
+    "vocab.txt"
+   ],
+   "license": "Apache-2.0"
+  },
+  {
+   "id": "vocos",
+   "kind": "model",
+   "title": "Vocos 24 kHz — vocoder for ESpeech",
+   "size_mb": 55,
+   "env": "env-f5",
+   "repo": "charactr/vocos-mel-24khz",
+   "cache": "~/озвучка/models/hf",
+   "files": [
+    "config.yaml",
+    "pytorch_model.bin"
+   ],
+   "license": "MIT",
+   "alt": [
+    "~/.cache/huggingface/hub"
+   ]
+  },
+  {
+   "id": "ruaccent",
+   "kind": "model",
+   "title": "RUAccent — Russian stress marks",
+   "size_mb": 500,
+   "env": "env-f5",
+   "repo": "ruaccent/accentuator",
+   "dir": "~/озвучка/models/ruaccent",
+   "license": "Apache-2.0",
+   "allow": [
+    "dictionary/omographs.json.gz",
+    "dictionary/yo_words.json.gz",
+    "dictionary/yo_homographs.json.gz",
+    "dictionary/accents.json.gz",
+    "nn/nn_accent/*",
+    "nn/nn_yo_homograph_resolver/*",
+    "nn/nn_omograph/turbo3.1/*",
+    "nn/nn_stress_usage_predictor/*"
+   ],
+   "ignore": [
+    "nn/nn_accent/big.onnx"
+   ],
+   "files": [
+    "dictionary/accents.json.gz",
+    "nn/nn_accent/model.onnx",
+    "nn/nn_omograph/turbo3.1/model.onnx",
+    "nn/nn_stress_usage_predictor/model.onnx"
    ]
   }
  ]

@@ -39,6 +39,9 @@ final class EngineProcess {
         env["PYTHONUNBUFFERED"] = "1"
         env["TOKENIZERS_PARALLELISM"] = "false"
         env["DUBWRIGHT_SEED_VC"] = Paths.seedVC.path          // код и веса Seed-VC
+        env["DUBWRIGHT_ESPEECH"] = Paths.espeech.path         // ESpeech (русский по тексту)
+        env["DUBWRIGHT_RUACCENT"] = Paths.ruaccent.path       // RUAccent (ударения)
+        env["DUBWRIGHT_STRESS_DICT"] = Paths.stressDict.path  // общий словарь ударений
         if let hf = Paths.hfCache { env["HF_HUB_CACHE"] = hf.path }  // модели MLX в общей папке моделей
         p.environment = env
         p.currentDirectoryURL = Paths.studio
@@ -118,7 +121,7 @@ final class EngineProcess {
         }
     }
 
-    /// отправить задание; onEvent получает take / progress; возвращает все события take
+    /// отправить задание; onEvent получает take / progress; возвращает все прочие события (take, accent…)
     func run(_ job: [String: Any], onEvent: @escaping ([String: Any]) -> Void = { _ in }) async throws -> [[String: Any]] {
         try await ready()
         return try await withCheckedThrowingContinuation { (c: CheckedContinuation<[[String: Any]], Error>) in
@@ -134,7 +137,7 @@ final class EngineProcess {
                     case "progress": DispatchQueue.main.async { onEvent(ev) }
                     case "done": c.resume(returning: takes)
                     case "error": c.resume(throwing: StudioError((ev["msg"] as? String) ?? "engine error"))
-                    default: break
+                    default: takes.append(ev)
                     }
                 }
                 guard let data = try? JSONSerialization.data(withJSONObject: j), let inp = self.input else {
@@ -172,7 +175,9 @@ final class Engines: ObservableObject {
     @Published var states: [String: EngineProcess.State] = [:]
     let mlx = EngineProcess(name: "mlx", title: "Voice design", python: Paths.pyMLX, script: "mlx_worker.py")
     let vc = EngineProcess(name: "seedvc", title: "Voice conversion", python: Paths.pyVC, script: "vc_worker.py")
-    var all: [EngineProcess] { [mlx, vc] }
+    let esp = EngineProcess(name: "espeech", title: "Russian speech", python: Paths.pyF5, script: "esp_worker.py")
+    let accent = EngineProcess(name: "accent", title: "Stress marks", python: Paths.pyF5, script: "accent_worker.py")
+    var all: [EngineProcess] { [mlx, vc, esp, accent] }
 
     init() {
         for e in all {

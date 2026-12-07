@@ -15,6 +15,7 @@ struct NewVoiceSheet: View {
     @State private var project = "observer"
     @State private var sample: URL? = nil
     @State private var prompt = ""
+    @State private var sampleText = ""   // что сказано в образце (нужно для реплик по тексту)
     @State private var variants: [URL] = []
     @State private var chosen: URL? = nil
     @State private var working = false
@@ -58,6 +59,11 @@ struct NewVoiceSheet: View {
                     }
                 }
                 if let s = sample { AudioStrip(url: s, height: 30) }
+                if sample != nil && !needsVariants {
+                    TextField("What is said in the sample (for text lines; read automatically if empty)", text: $sampleText, axis: .vertical)
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(1...3)
+                }
             }
             .dropDestination(for: URL.self) { urls, _ in
                 guard let u = urls.first else { return false }
@@ -125,6 +131,7 @@ struct NewVoiceSheet: View {
                 origSample = sample
                 prompt = v.prompt ?? ""
                 origPrompt = prompt
+                sampleText = (v.refs["ru"] ?? v.refs.values.first)?.text.replacingOccurrences(of: "+", with: "") ?? ""
             } else if let g = group { project = g.project
             } else if let p = store.voice?.project { project = p }
         }
@@ -166,10 +173,10 @@ struct NewVoiceSheet: View {
         guard let wav = needsVariants ? chosen : sample else { return }
         do {
             if let v = editing {
-                try store.updateVoice(v, name: name, wav: wav, prompt: hasPrompt ? prompt : nil)
+                try store.updateVoice(v, name: name, wav: wav, prompt: hasPrompt ? prompt : nil, sampleText: sampleText)
             } else {
                 try store.addVoice(name: name, project: project, wav: wav, prompt: hasPrompt ? prompt : nil,
-                                   group: group?.project == project ? group?.id : nil)
+                                   group: group?.project == project ? group?.id : nil, sampleText: sampleText)
             }
             store.dropVariants(variants)
             dismiss()
