@@ -1,0 +1,6 @@
+{
+ "_about": "Empty character list for a new Mac: the app copies it to voices.json when that file is missing.",
+ "projects": {"mine": {"title": "My characters", "prefix": "VOX"}},
+ "voices": [],
+ "removed": []
+}

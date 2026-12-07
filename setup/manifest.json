@@ -1,0 +1,146 @@
+{
+ "_about": "What Dubwright needs on this computer. Read by the app (check, download screen) and tools/setup.py (install). Everything goes to ~/озвучка/models; the app removes that folder when Dubwright.app is deleted. alt — older locations on this Mac. Sizes are approximate, MB.",
+ "items": [
+  {
+   "id": "seedvc-code",
+   "kind": "code",
+   "title": "Seed-VC code",
+   "size_mb": 60,
+   "license": "GPL-3.0",
+   "url": "https://github.com/Plachtaa/seed-vc",
+   "commit": "51383efd921027683c89e5348211d93ff12ac2a8",
+   "path": "~/озвучка/models/seed-vc",
+   "alt": [
+    "~/озвучка/seed-vc"
+   ]
+  },
+  {
+   "id": "env-vc",
+   "kind": "env",
+   "title": "Seed-VC environment (Python 3.10, PyTorch)",
+   "size_mb": 1600,
+   "python": "3.10",
+   "path": "~/озвучка/models/env-vc",
+   "requirements": "setup/requirements-vc.txt",
+   "alt": [
+    "~/озвучка/seed-vc/.venv"
+   ]
+  },
+  {
+   "id": "seedvc",
+   "kind": "model",
+   "title": "Seed-VC 44 kHz — voice conversion",
+   "size_mb": 783,
+   "env": "env-vc",
+   "repo": "Plachta/Seed-VC",
+   "cache": "~/озвучка/models/seed-vc/checkpoints",
+   "files": [
+    "DiT_seed_v2_uvit_whisper_base_f0_44k_bigvgan_pruned_ft_ema_v2.pth",
+    "config_dit_mel_seed_uvit_whisper_base_f0_44k.yml"
+   ],
+   "alt": [
+    "~/озвучка/seed-vc/checkpoints"
+   ]
+  },
+  {
+   "id": "rmvpe",
+   "kind": "model",
+   "title": "RMVPE — pitch",
+   "size_mb": 173,
+   "env": "env-vc",
+   "repo": "lj1995/VoiceConversionWebUI",
+   "cache": "~/озвучка/models/seed-vc/checkpoints",
+   "files": [
+    "rmvpe.pt"
+   ],
+   "alt": [
+    "~/озвучка/seed-vc/checkpoints"
+   ]
+  },
+  {
+   "id": "campplus",
+   "kind": "model",
+   "title": "CAM++ — timbre",
+   "size_mb": 27,
+   "env": "env-vc",
+   "repo": "funasr/campplus",
+   "cache": "~/озвучка/models/seed-vc/checkpoints",
+   "files": [
+    "campplus_cn_common.bin"
+   ],
+   "alt": [
+    "~/озвучка/seed-vc/checkpoints"
+   ]
+  },
+  {
+   "id": "bigvgan",
+   "kind": "model",
+   "title": "BigVGAN 44 kHz — vocoder",
+   "size_mb": 466,
+   "env": "env-vc",
+   "repo": "nvidia/bigvgan_v2_44khz_128band_512x",
+   "cache": "~/озвучка/models/seed-vc/checkpoints/hf_cache",
+   "files": [
+    "bigvgan_generator.pt",
+    "config.json"
+   ],
+   "alt": [
+    "~/озвучка/seed-vc/checkpoints/hf_cache"
+   ]
+  },
+  {
+   "id": "whisper",
+   "kind": "model",
+   "title": "Whisper small — speech content",
+   "size_mb": 922,
+   "env": "env-vc",
+   "repo": "openai/whisper-small",
+   "cache": "~/озвучка/models/seed-vc/checkpoints/hf_cache",
+   "files": [
+    "config.json",
+    "model.safetensors",
+    "preprocessor_config.json"
+   ],
+   "alt": [
+    "~/озвучка/seed-vc/checkpoints/hf_cache"
+   ]
+  },
+  {
+   "id": "env-mlx",
+   "kind": "env",
+   "title": "MLX environment (Python 3.13)",
+   "size_mb": 700,
+   "python": "3.13",
+   "path": "~/озвучка/models/env-mlx",
+   "alt": [
+    "~/озвучка/observer/.venv"
+   ],
+   "requirements": "setup/requirements-mlx.txt"
+  },
+  {
+   "id": "design",
+   "kind": "model",
+   "title": "Qwen3-TTS VoiceDesign — voice from a description",
+   "size_mb": 4300,
+   "env": "env-mlx",
+   "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-bf16",
+   "cache": "~/озвучка/models/hf",
+   "alt": [
+    "~/.cache/huggingface/hub"
+   ]
+  },
+  {
+   "id": "vox",
+   "kind": "model",
+   "title": "VoxCPM2 — voice sample from a description",
+   "size_mb": 3100,
+   "env": "env-mlx",
+   "repo": "mlx-community/VoxCPM2-8bit",
+   "cache": "~/озвучка/models/hf",
+   "license": "Apache-2.0",
+   "alt": [
+    "~/.cache/huggingface/hub"
+   ]
+  }
+ ]
+}

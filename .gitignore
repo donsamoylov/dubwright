@@ -1,0 +1,23 @@
+# personal data: characters, voices, takes, recordings (never committed)
+voices/
+voices.json
+groups.json
+library/
+recordings/
+logs/
+# builds and local tools
+*.app
+.*.app.new
+app/.build/
+app/.swiftpm/
+.tools/
+.venv*/
+__pycache__/
+*.pyc
+.DS_Store
+# old copies kept locally
+_before_*/
+# local one-off tools (this Mac only)
+tools/seed_voices.py
+tools/dedupe_clone.py
+tools/migrate_models.py
