@@ -9,6 +9,7 @@ op "vox":    {"ref", "text", "instruct": подача / эмоция по-анг
   У vox события progress {pct}: оценка по шагам генерации.
 Каждый дубль: <out_dir>/<name>_<k>.wav, событие take {path, sr, sec, seed}.
 """
+import re
 import sys
 from collections import OrderedDict
 from pathlib import Path
@@ -114,9 +115,13 @@ def main():
                                                                 instruct=job["instruct"]))
 
     def vox(job, out):
-        kw = dict(text=job["text"], ref_audio=job["ref"])
-        if job.get("instruct"):
-            kw["instruct"] = job["instruct"]
+        # «*слово*» — выделить: слово заглавными (кроме коротких, их прочтет по буквам) и просьба в описании подачи
+        words = re.findall(r"\*([^*]+)\*", job["text"])
+        text = re.sub(r"\*([^*]+)\*", lambda m: m.group(1).upper() if len(m.group(1)) > 2 else m.group(1), job["text"])
+        instruct = ", ".join(x for x in [job.get("instruct"), ("stress the words " + ", ".join(f'"{w}"' for w in words)) if words else None] if x)
+        kw = dict(text=text, ref_audio=job["ref"])
+        if instruct:
+            kw["instruct"] = instruct
         run("vox", job, out, lambda m: m.generate(**kw))
 
     serve({"qwen": qwen, "design": design, "vox": vox}, engine="mlx")

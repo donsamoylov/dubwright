@@ -8,9 +8,12 @@ op "tts": {"ref": wav образца, "ref_text": текст образца с �
   Один дубль за задание. Длинный текст режется на куски (как у F5), у каждого своя длина:
   формула F5 по образцу + pad (без запаса F5 обрывает последнее слово).
   События: progress {pct 0..1} по шагам диффузии, take {path, sr, sec, seed}.
-  Звук доводится как у переноса голоса: polish.finish (окраска и громкость по образцу).
+  «*слово*» — выделить интонацией: слово уходит в модель заглавными (ритм не меняется, слово звучит ярче);
+  звук после модели не правится (раньше выделение делал второй проход Seed-VC: дрожал тембр, появлялся писк).
+  Доводка: polish.tidy (срез гула, громкость, края), окраску под образец не подгоняем.
 """
 import os
+import re
 import sys
 import threading
 from pathlib import Path
@@ -25,8 +28,12 @@ MODEL_CFG = dict(dim=1024, depth=22, heads=16, ff_mult=2, text_dim=512, conv_lay
 NFE = 48
 
 
+def prompt(text):
+    """разметка приложения → текст для модели: «*слово*» заглавными (Ъ в словаре только строчная)"""
+    return re.sub(r"\*([^*]+)\*", lambda m: m.group(1).upper().replace("Ъ", "ъ"), text)
+
+
 def main():
-    import librosa
     import numpy as np
     import soundfile as sf
     import torch
@@ -64,7 +71,7 @@ def main():
         pad = float(job.get("pad", 0.3))
         rate = rdur / max(1, len(rt.encode("utf-8")))  # секунд на байт текста образца
         max_chars = int(len(rt.encode("utf-8")) / rdur * (22 - rdur) * speed)
-        parts = chunk_text(job["text"], max_chars=max(40, max_chars))
+        parts = chunk_text(prompt(job["text"]), max_chars=max(40, max_chars))
         last = {"p": -1.0}
 
         def report(p):
@@ -88,8 +95,7 @@ def main():
             with lock:
                 steps["cb"] = None
         y = np.concatenate(waves[:-1]) if len(waves) > 1 else waves[0]
-        ref = librosa.load(job.get("ref_wav") or job["ref"], sr=sr)[0]
-        y = polish.finish(y, ref, sr)
+        y = polish.tidy(y, sr)
         od = Path(job["out_dir"])
         od.mkdir(parents=True, exist_ok=True)
         p = od / f"{job.get('name', 'esp')}_1.wav"

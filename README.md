@@ -44,7 +44,7 @@ Models and Python environments live in `~/озвучка/models` (shared, outsid
 **Right: three steps.**
 1. **Your line**, two tabs:
    - **Audio** — record (⌘R) or use a file (drag it in). macOS asks for the microphone the first time.
-   - **Text** — pick the language and type the line. For Russian, every word gets its stress automatically (RUAccent, then the shared dictionary `~/озвучка/stress_dict.json`). Click any word to move its stress (the fix is remembered for all lines) or to **emphasize** it: emphasized words are shown in white and said a little higher, longer and louder, for logical stress in the sentence. Emphasis works for English too. Russian is spoken by ESpeech, English by VoxCPM2, both cloning the character's sample. ESpeech needs the words of the sample: if they are missing, Dubwright reads them with on-device speech recognition, or you type them in **Edit**.
+   - **Text** — pick the language and type the line. For Russian, every word gets its stress automatically (RUAccent, then the shared dictionary `~/озвучка/stress_dict.json`). Click any word to move its stress (the fix is remembered for all lines) or to **emphasize** it: emphasized words are shown in white and the model is asked to stress them (logical stress in the sentence). Emphasis works for English too. Russian is spoken by ESpeech, English by VoxCPM2, both cloning the character's sample. ESpeech needs the words of the sample: if they are missing, Dubwright reads them with on-device speech recognition, or you type them in **Edit**.
 2. **Takes.** **Generate Take** (⌘↩) makes one take per click, with a percentage while it works. ⟳ redoes a take (same recording or text, new variant), the trash icon removes it, **Clear** moves all takes of the character to the Trash.
 3. **Export.** Check takes and export them to `~/Downloads/Dubwright` as `<Character> <ID>.wav`.
 
@@ -54,7 +54,7 @@ Models and Python environments live in `~/озвучка/models` (shared, outsid
 2. Seed-VC converts the voice. Pitch contour, stress and pauses come from your recording; the average pitch and range come from the character. The pitch track is smoothed first (median filter, octave-jump fix, gap fill), so a husky or creaky source voice does not turn into rasp in the character.
 3. The result is matched to the character's sample in tone and loudness (about −16 dB).
 
-From text: the line is spoken by the character's clone (ESpeech for Russian with a «+» before each stressed vowel, VoxCPM2 for English) and matched to the sample in tone and loudness the same way. Emphasized words are found in the take with on-device speech recognition; then Seed-VC rebuilds the voice with those words stretched by 15 %, raised by 2.5 semitones and made 2.5 dB louder.
+From text: the line is spoken by the character's clone (ESpeech for Russian with a «+» before each stressed vowel, VoxCPM2 for English) and leveled. The sound is not reworked afterwards: only level and soft edges. Emphasis is part of the prompt: ESpeech gets the word in capitals (same rhythm, brighter word); VoxCPM2 gets it in capitals plus a delivery note "stress the words …". An earlier version emphasized by reprocessing the take (stretch, pitch raise, a second Seed-VC pass); it made the timbre waver and squeak on high voices, so it was removed.
 
 Code: `engines/polish.py`, `engines/vc_worker.py`, `engines/mlx_worker.py`, `engines/esp_worker.py`, `engines/accent_worker.py`.
 

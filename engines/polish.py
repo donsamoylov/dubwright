@@ -240,57 +240,7 @@ def make_speech_curve(wavs, sr=44100):
     np.save(SPEECH, np.mean(curves, axis=0).astype(np.float32))
 
 
-# --- выделение слов интонацией (реплики по тексту) ---
-
-def _ramp(n, fade):
-    """окно 0→1→0 с косинусными краями длиной fade отсчетов"""
-    w = np.ones(n, dtype=np.float32)
-    f = max(1, min(fade, n // 2))
-    r = 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, f, dtype=np.float32))
-    w[:f] = r
-    w[-f:] = r[::-1]
-    return w
-
-
-def stretch_spans(y, sr, spans, factor):
-    """растянуть участки (сек) в factor раз; вернуть звук и новые границы участков"""
-    import librosa
-    if factor <= 1.0 or not spans:
-        return y, spans
-    out, new, pos, shift = [], [], 0, 0.0
-    for a, b in spans:
-        i, j = max(pos, int(a * sr)), min(len(y), int(b * sr))
-        if j - i < int(0.05 * sr):
-            new.append((a + shift, b + shift))
-            continue
-        out.append(y[pos:i])
-        seg = librosa.effects.time_stretch(y[i:j], rate=1.0 / factor)
-        out.append(seg.astype(np.float32))
-        new.append((i / sr + shift, i / sr + shift + len(seg) / sr))
-        shift += (len(seg) - (j - i)) / sr
-        pos = j
-    out.append(y[pos:])
-    return np.concatenate(out).astype(np.float32), new
-
-
-def raise_spans(f0, fps, spans, semitones):
-    """поднять высоту на участках (мягко, края 60 мс); тишину (0) не трогать"""
-    f0 = np.asarray(f0, dtype=np.float32).copy()
-    k = np.ones_like(f0)
-    for a, b in spans:
-        i, j = max(0, int((a - 0.03) * fps)), min(len(f0), int((b + 0.03) * fps))
-        if j > i:
-            k[i:j] = np.maximum(k[i:j], 1 + (2 ** (semitones / 12) - 1) * _ramp(j - i, int(0.06 * fps)))
-    voiced = f0 > 1
-    f0[voiced] *= k[voiced]
-    return f0
-
-
-def gain_spans(y, sr, spans, db):
-    """громче на участках (края 40 мс)"""
-    g = np.ones(len(y), dtype=np.float32)
-    for a, b in spans:
-        i, j = max(0, int((a - 0.02) * sr)), min(len(y), int((b + 0.02) * sr))
-        if j > i:
-            g[i:j] = np.maximum(g[i:j], 1 + (10 ** (db / 20) - 1) * _ramp(j - i, int(0.04 * sr)))
-    return (y * g).astype(np.float32)
+def tidy(y, sr):
+    """Речь по тексту: модель уже говорит голосом образца, окраску не трогаем (подгонка к шумному образцу
+    давала жесткий призвук 2–4 кГц); только срез гула, ровная громкость, мягкие края."""
+    return fades(level(highpass(y, sr, 60), -16.0), sr)

@@ -93,25 +93,6 @@ struct StressToken: Identifiable, Hashable {
 
     var plain: String { text.replacingOccurrences(of: "+", with: "") }
 
-    /// «*слово*» в тексте дубля: чистый текст (с «+»), слова без «+» и номера выделенных слов
-    static func parseStars(_ m: String) -> (String, [String], [Int]) {
-        var clean = "", inStar = false, star: [Bool] = []
-        for ch in m {
-            if ch == "*" { inStar.toggle(); continue }
-            clean.append(ch)
-            star.append(inStar)
-        }
-        var words: [String] = [], emph: [Int] = [], pos = 0
-        for t in split(clean) {
-            if t.isWord {
-                if pos < star.count && star[pos] { emph.append(words.count) }
-                words.append(t.text.replacingOccurrences(of: "+", with: ""))
-            }
-            pos += t.text.count
-        }
-        return (clean, words, emph)
-    }
-
     /// разбить текст на слова и промежутки (английский: без ударений)
     static func split(_ s: String) -> [StressToken] {
         var out: [StressToken] = []

@@ -507,32 +507,17 @@ final class Store: ObservableObject {
         }
         var evs: [[String: Any]]
         if let markup {
-            // «*слово*» — выделить интонацией: сначала речь по тексту, потом Seed-VC с акцентом на этих словах
-            let (clean, words, emph) = StressToken.parseStars(markup)
-            let split = emph.isEmpty ? 1.0 : 0.5
-            let ref: String
+            // ударения «+» и выделение «*слово*» уходят в запрос модели: речь сразу естественная, без доработки звука
             if lang == "ru" {
                 let (r, refText) = try await russianRef(v)
-                ref = r
                 status = engines.states["espeech"] == .ready ? "Making a take in \(v.name)’s voice…" : "Loading the Russian speech model…"
-                evs = try await engines.esp.run(["op": "tts", "ref": r, "ref_text": refText, "text": clean, "seed": seed,
-                                                 "out_dir": tmp.path, "name": "take"], onEvent: onEvent(0, split))
+                evs = try await engines.esp.run(["op": "tts", "ref": r, "ref_text": refText, "text": markup, "seed": seed,
+                                                 "out_dir": tmp.path, "name": "take"], onEvent: onEvent(0, 1))
             } else {
                 guard let r = v.refs["en"]?.wav ?? v.sample else { throw StudioError("\(v.name) has no voice sample") }
-                ref = r
                 status = engines.states["mlx"] == .ready ? "Making a take in \(v.name)’s voice…" : "Loading the speech model…"
-                evs = try await engines.mlx.run(["op": "vox", "ref": r, "text": clean, "takes": 1, "seed": seed, "level": true,
-                                                 "out_dir": tmp.path, "name": "take"], onEvent: onEvent(0, split))
-            }
-            if !emph.isEmpty, let first = evs.first(where: { $0["event"] as? String == "take" }),
-               let speech = first["path"] as? String {
-                status = "Adding emphasis…"
-                let spans = await wordSpans(audio: URL(fileURLWithPath: speech), words: words, want: emph,
-                                            locale: lang == "ru" ? "ru-RU" : "en-US")
-                let engine = (first["engine"] as? String ?? "tts") + "+emph"
-                evs = try await engines.vc.run(["op": "emph", "source": speech, "ref": ref, "spans": spans, "seed": seed,
-                                                "engine": engine, "out_dir": tmp.path, "name": "emph"], onEvent: onEvent(split, 1))
-                try? FileManager.default.removeItem(atPath: speech)  // промежуточная речь без акцента
+                evs = try await engines.mlx.run(["op": "vox", "ref": r, "text": markup, "takes": 1, "seed": seed, "level": true,
+                                                 "out_dir": tmp.path, "name": "take"], onEvent: onEvent(0, 1))
             }
         } else {
             guard let rec, let sample = v.sample else { throw StudioError("record your voice first") }
