@@ -248,7 +248,8 @@ struct MainView: View {
 
     private var lineHint: String {
         if store.mode == .audio { return "Say the line the way it should sound: stress, intonation, emotion." }
-        return store.lang == "ru" ? "Type the line. Stress is placed automatically; click a word to move it." : "Type the line."
+        return store.lang == "ru" ? "Type the line. Stress is placed automatically; click a word to move it or to emphasize it."
+            : "Type the line; click a word to emphasize it."
     }
 
     private var lineReady: Bool {
@@ -277,7 +278,7 @@ struct MainView: View {
                     Text("English").tag("en")
                 }
                 .frame(width: 190)
-                if store.lang == "ru" && store.accenting { ProgressView().controlSize(.small) }
+                if store.accenting { ProgressView().controlSize(.small) }
                 Spacer()
             }
             TextEditor(text: $store.text)
@@ -287,17 +288,18 @@ struct MainView: View {
                 .frame(minHeight: 56, maxHeight: 110)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
-            if store.lang == "ru" && !store.tokens.isEmpty {
+            if !store.tokens.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Stress").font(.callout.bold())
+                    Text(store.lang == "ru" ? "Stress and emphasis" : "Emphasis").font(.callout.bold())
                     FlowLayout(spacing: 0, lineSpacing: 6) {
                         ForEach(store.tokens) { tok in
                             if tok.isWord { WordChip(tok: tok) } else { Text(tok.text).font(.title3) }
                         }
                     }
                     HStack(spacing: 6) {
-                        Circle().fill(Color.orange.opacity(0.35)).frame(width: 9, height: 9)
-                        Text("two possible stresses, check by meaning. A fix is remembered for all lines.")
+                        RoundedRectangle(cornerRadius: 2).fill(Color.white).frame(width: 12, height: 9)
+                        Text(store.lang == "ru" ? "emphasized by intonation: higher, longer, louder. Stress fixes are remembered for all lines."
+                             : "emphasized by intonation: higher, longer, louder.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -543,66 +545,81 @@ struct TakeRow: View {
     }
 }
 
-/// «+» перед гласной → знак ударения над ней (для показа)
+/// «+» перед гласной → знак ударения над ней, «*слово*» → СЛОВО (для показа)
 func stressed(_ s: String) -> String {
-    var out = "", mark = false
+    var out = "", mark = false, up = false
     for ch in s {
         if ch == "+" { mark = true; continue }
-        out.append(ch)
+        if ch == "*" { up.toggle(); continue }
+        out.append(up ? Character(String(ch).uppercased()) : ch)
         if mark { out.append("\u{0301}"); mark = false }
     }
     return out
 }
 
-/// Слово с ударением: ударная гласная выделена; щелчок — выбрать другую гласную.
+/// Слово с ударением: ударная гласная выделена; щелчок — другая гласная или выделение интонацией (белое).
 struct WordChip: View {
     @EnvironmentObject var store: Store
     let tok: StressToken
     @State private var open = false
 
+    private var choosable: Bool { store.lang == "ru" && tok.vowelCount > 1 && tok.options.count > 1 }
+
     var body: some View {
-        let choosable = tok.vowelCount > 1 && tok.options.count > 1
-        Button { if choosable { open = true } } label: {
-            styled(tok.text)
+        Button { open = true } label: {
+            styled(tok.text, onWhite: tok.emph)
                 .font(.title3)
-                .padding(.horizontal, tok.homo && tok.src != "user" ? 2 : 0)
-                .background(RoundedRectangle(cornerRadius: 4).fill(tok.homo && tok.src != "user" ? Color.orange.opacity(0.3) : .clear))
+                .padding(.horizontal, tok.emph ? 3 : 0)
+                .background(RoundedRectangle(cornerRadius: 4).fill(tok.emph ? Color.white : .clear))
         }
         .buttonStyle(.plain)
-        .help(choosable ? (tok.homo ? "Two possible stresses: check by meaning" : "Click to move the stress") : "")
+        .help(tok.emph ? "Emphasized. Click to change" : "Click to emphasize" + (choosable ? " or move the stress" : ""))
         .popover(isPresented: $open, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(tok.options, id: \.self) { f in
-                    Button {
-                        store.setStress(tok.id, form: f)
-                        open = false
-                    } label: {
-                        HStack {
-                            styled(f).font(.title3)
-                            Spacer(minLength: 16)
-                            if f == tok.text { Image(systemName: "checkmark") }
+                if choosable {
+                    ForEach(tok.options, id: \.self) { f in
+                        Button {
+                            store.setStress(tok.id, form: f)
+                            open = false
+                        } label: {
+                            HStack {
+                                styled(f, onWhite: false).font(.title3)
+                                Spacer(minLength: 16)
+                                if f == tok.text { Image(systemName: "checkmark") }
+                            }
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .padding(.vertical, 3)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.vertical, 3)
+                    Divider().padding(.vertical, 2)
                 }
+                Button {
+                    store.toggleEmphasis(tok.id)
+                    open = false
+                } label: {
+                    Label(tok.emph ? "Remove emphasis" : "Emphasize", systemImage: tok.emph ? "minus.circle" : "waveform.badge.plus")
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, 3)
             }
             .padding(12)
-            .frame(minWidth: 140)
+            .frame(minWidth: 160)
         }
     }
 
-    /// ударная гласная — цветом и знаком ударения
-    private func styled(_ w: String) -> Text {
+    /// ударная гласная — цветом и знаком ударения; на белом — темный текст
+    private func styled(_ w: String, onWhite: Bool) -> Text {
         var t = Text("")
         var mark = false
+        let n = w.replacingOccurrences(of: "+", with: "").filter { StressToken.vowels.contains($0) }.count
         for ch in w {
             if ch == "+" { mark = true; continue }
-            if mark && tok.vowelCount > 1 {
-                t = t + Text(String(ch) + "\u{0301}").bold().foregroundColor(.accentColor)
+            if mark && n > 1 {
+                t = t + Text(String(ch) + "\u{0301}").bold().foregroundColor(onWhite ? .blue : .accentColor)
             } else {
-                t = t + Text(String(ch))
+                t = t + Text(String(ch)).foregroundColor(onWhite ? .black : .primary)
             }
             mark = false
         }

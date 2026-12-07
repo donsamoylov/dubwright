@@ -24,9 +24,12 @@ SEED_VC = Path(os.environ.get("DUBWRIGHT_SEED_VC") or next(
     (p for p in [Path.home() / "озвучка/models/seed-vc", Path.home() / "озвучка/seed-vc"] if p.exists()),
     Path.home() / "озвучка/models/seed-vc"))
 CFG = 0.7  # сила образца в диффузии
+EMPH_STRETCH = 1.15   # выделенное слово длиннее
+EMPH_SEMITONES = 2.5  # и выше (интонационный акцент)
+EMPH_DB = 2.5         # и громче
 
 
-def convert(I, models, s_np, r_np, steps, cfg, auto_f0, shift, seed, prog=None):
+def convert(I, models, s_np, r_np, steps, cfg, auto_f0, shift, seed, prog=None, f0_edit=None):
     """Тело inference.main() Seed-VC без записи файла; вход и выход — моно 44,1 кГц (numpy)."""
     import numpy as np
     import torch
@@ -54,6 +57,8 @@ def convert(I, models, s_np, r_np, steps, cfg, auto_f0, shift, seed, prog=None):
     F0_ori = torch.from_numpy(fo).float().to(dev)[None]
     # рисунок из записи (очищенный от хрипа), высота и размах персонажа
     f0n = polish.map_f0(fa, fo, s16[0].detach().cpu().numpy()) if auto_f0 else fa.copy()
+    if f0_edit is not None:
+        f0n = f0_edit(np.asarray(f0n, dtype=np.float32), len(fa) / (s16.size(-1) / 16000))  # (кривая, кадров в секунду)
     f0 = torch.from_numpy(np.asarray(f0n, dtype=np.float32)).to(dev)[None]
     if shift:
         f0[f0 > 1] = I.adjust_f0_semitones(f0[f0 > 1], shift)
@@ -144,7 +149,35 @@ def main():
             out(event="take", k=k, path=str(p), sr=sr, sec=round(len(y) / sr, 2), seed=seed, engine="seedvc")
             out(event="progress", pct=round(k / n, 3))
 
-    serve({"vc": vc}, engine="seedvc")
+    def emph(job, out):
+        """выделить слова интонацией: участок чуть длиннее, выше и громче; голос персонажа собирается заново"""
+        sr = models[6]["sampling_rate"]
+        src = librosa.load(job["source"], sr=sr)[0]
+        ref = librosa.load(job["ref"], sr=sr)[0]
+        spans = sorted((float(a), float(b)) for a, b in job["spans"] if float(b) > float(a))
+        src, spans = polish.stretch_spans(src, sr, spans, float(job.get("stretch", EMPH_STRETCH)))
+        st = float(job.get("semitones", EMPH_SEMITONES))
+        seed = int(job.get("seed", 0)) + 1
+        last = [-1.0]
+
+        def prog(p):
+            if p - last[0] >= 0.01:
+                last[0] = p
+                out(event="progress", pct=round(p, 3))
+
+        with torch.no_grad():
+            y, sr = convert(I, models, src, ref, int(job.get("steps", 50)), float(job.get("cfg", CFG)), True, 0.0, seed,
+                            prog, lambda f0, fps: polish.raise_spans(f0, fps, spans, st))
+        y = polish.gain_spans(y, sr, spans, float(job.get("db", EMPH_DB)))
+        y = polish.finish(y, ref, sr)
+        od = Path(job["out_dir"])
+        od.mkdir(parents=True, exist_ok=True)
+        p = od / f"{job.get('name', 'emph')}_1.wav"
+        sf.write(p, y, sr)
+        out(event="progress", pct=1.0)
+        out(event="take", k=1, path=str(p), sr=sr, sec=round(len(y) / sr, 2), seed=seed, engine=job.get("engine", "seedvc"))
+
+    serve({"vc": vc, "emph": emph}, engine="seedvc")
 
 
 if __name__ == "__main__":

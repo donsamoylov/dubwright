@@ -31,6 +31,10 @@ final class Store: ObservableObject {
     @Published var tokens: [StressToken] = []    // русский текст по словам с ударениями
     @Published var accenting = false
     private var overrides: [String: String] = [:] // выбор владельца для слов этого текста (ключ → форма)
+    /// выделенные интонацией слова: «ключ#номер вхождения»; помнится между запусками
+    private var emphKeys = Set(UserDefaults.standard.stringArray(forKey: "emph") ?? []) {
+        didSet { UserDefaults.standard.set(Array(emphKeys).sorted(), forKey: "emph") }
+    }
     private var accentTask: Task<Void, Never>?
     @Published var status = ""
     @Published var error: String? = nil
@@ -374,9 +378,14 @@ final class Store: ObservableObject {
     /// разметить текст через полсекунды после последней правки
     func scheduleAccent() {
         accentTask?.cancel()
-        guard mode == .text, lang == "ru" else { return }
+        guard mode == .text else { return }
         let t = text
         guard !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { tokens = []; accenting = false; return }
+        if lang != "ru" {  // английский: только слова, ударения ставит модель
+            tokens = markEmphasis(StressToken.split(t))
+            accenting = false
+            return
+        }
         accenting = true
         accentTask = Task {
             try? await Task.sleep(nanoseconds: 500_000_000)
@@ -394,12 +403,39 @@ final class Store: ObservableObject {
                     }
                     return StressToken(id: i, text: x["t"] as? String ?? "", isWord: false, src: "", homo: false)
                 }
+                tokens = markEmphasis(tokens)
             } catch {
                 if !Task.isCancelled { self.error = "Stress marks: \(error.localizedDescription)" }
             }
             if !Task.isCancelled { accenting = false }
         }
     }
+
+    /// «ключ#номер» каждого слова: какое по счету это слово с таким написанием
+    private func occurrence(_ toks: [StressToken]) -> [Int: String] {
+        var seen: [String: Int] = [:], out: [Int: String] = [:]
+        for t in toks where t.isWord {
+            let k = StressToken.key(t.text)
+            out[t.id] = "\(k)#\(seen[k, default: 0])"
+            seen[k, default: 0] += 1
+        }
+        return out
+    }
+
+    private func markEmphasis(_ toks: [StressToken]) -> [StressToken] {
+        let occ = occurrence(toks)
+        return toks.map { var t = $0; t.emph = t.isWord && emphKeys.contains(occ[t.id] ?? ""); return t }
+    }
+
+    /// выделить слово интонацией или снять выделение
+    func toggleEmphasis(_ id: Int) {
+        guard let i = tokens.firstIndex(where: { $0.id == id }), let k = occurrence(tokens)[id] else { return }
+        tokens[i].emph.toggle()
+        if tokens[i].emph { emphKeys.insert(k) } else { emphKeys.remove(k) }
+    }
+
+    /// текст с выделенными словами в «*…*» (так он хранится в дубле)
+    var starred: String { tokens.map { $0.emph ? "*\($0.text)*" : $0.text }.joined() }
 
     /// владелец выбрал ударение в слове: в этом тексте сразу, в общий словарь — на будущее
     func setStress(_ id: Int, form: String) {
@@ -428,7 +464,7 @@ final class Store: ObservableObject {
         let fromText = mode == .text
         if fromText {
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            if lang == "ru" && (accenting || tokens.isEmpty) { error = "Stress marks are not ready yet"; return }
+            if accenting || tokens.isEmpty { error = "Stress marks are not ready yet"; return }
         } else {
             guard recording != nil, v.sample != nil else { return }
         }
@@ -436,7 +472,7 @@ final class Store: ObservableObject {
         progress = 0
         error = nil
         let batch = "B-" + String(Int(Date().timeIntervalSince1970))
-        let markup = fromText ? (lang == "ru" ? marked : text.trimmingCharacters(in: .whitespacesAndNewlines)) : nil
+        let markup = fromText ? (tokens.isEmpty ? text.trimmingCharacters(in: .whitespacesAndNewlines) : starred) : nil
         let language = lang
         let rec = recording
         Task {
@@ -462,29 +498,47 @@ final class Store: ObservableObject {
         let tmp = Paths.tmp.appendingPathComponent(tag)
         try? FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         let seed = Int.random(in: 1000..<90000)
-        let onEvent: ([String: Any]) -> Void = { ev in
-            if ev["event"] as? String == "progress", let p = ev["pct"] as? Double {
-                Task { @MainActor in onProgress(p) }
+        func onEvent(_ from: Double, _ to: Double) -> ([String: Any]) -> Void {
+            { ev in
+                if ev["event"] as? String == "progress", let p = ev["pct"] as? Double {
+                    Task { @MainActor in onProgress(from + (to - from) * p) }
+                }
             }
         }
         var evs: [[String: Any]]
         if let markup {
+            // «*слово*» — выделить интонацией: сначала речь по тексту, потом Seed-VC с акцентом на этих словах
+            let (clean, words, emph) = StressToken.parseStars(markup)
+            let split = emph.isEmpty ? 1.0 : 0.5
+            let ref: String
             if lang == "ru" {
-                let (ref, refText) = try await russianRef(v)
+                let (r, refText) = try await russianRef(v)
+                ref = r
                 status = engines.states["espeech"] == .ready ? "Making a take in \(v.name)’s voice…" : "Loading the Russian speech model…"
-                evs = try await engines.esp.run(["op": "tts", "ref": ref, "ref_text": refText, "text": markup, "seed": seed,
-                                                 "out_dir": tmp.path, "name": "take"], onEvent: onEvent)
+                evs = try await engines.esp.run(["op": "tts", "ref": r, "ref_text": refText, "text": clean, "seed": seed,
+                                                 "out_dir": tmp.path, "name": "take"], onEvent: onEvent(0, split))
             } else {
-                guard let ref = v.refs["en"]?.wav ?? v.sample else { throw StudioError("\(v.name) has no voice sample") }
+                guard let r = v.refs["en"]?.wav ?? v.sample else { throw StudioError("\(v.name) has no voice sample") }
+                ref = r
                 status = engines.states["mlx"] == .ready ? "Making a take in \(v.name)’s voice…" : "Loading the speech model…"
-                evs = try await engines.mlx.run(["op": "vox", "ref": ref, "text": markup, "takes": 1, "seed": seed, "level": true,
-                                                 "out_dir": tmp.path, "name": "take"], onEvent: onEvent)
+                evs = try await engines.mlx.run(["op": "vox", "ref": r, "text": clean, "takes": 1, "seed": seed, "level": true,
+                                                 "out_dir": tmp.path, "name": "take"], onEvent: onEvent(0, split))
+            }
+            if !emph.isEmpty, let first = evs.first(where: { $0["event"] as? String == "take" }),
+               let speech = first["path"] as? String {
+                status = "Adding emphasis…"
+                let spans = await wordSpans(audio: URL(fileURLWithPath: speech), words: words, want: emph,
+                                            locale: lang == "ru" ? "ru-RU" : "en-US")
+                let engine = (first["engine"] as? String ?? "tts") + "+emph"
+                evs = try await engines.vc.run(["op": "emph", "source": speech, "ref": ref, "spans": spans, "seed": seed,
+                                                "engine": engine, "out_dir": tmp.path, "name": "emph"], onEvent: onEvent(split, 1))
+                try? FileManager.default.removeItem(atPath: speech)  // промежуточная речь без акцента
             }
         } else {
             guard let rec, let sample = v.sample else { throw StudioError("record your voice first") }
             status = engines.states["seedvc"] == .ready ? "Making a take in \(v.name)’s voice…" : "Loading the model (about a minute the first time)…"
             evs = try await engines.vc.run(["op": "vc", "source": rec.path, "ref": sample, "takes": 1, "seed": seed,
-                                            "out_dir": tmp.path, "name": "take"], onEvent: onEvent)
+                                            "out_dir": tmp.path, "name": "take"], onEvent: onEvent(0, 1))
         }
         guard let ev = evs.first(where: { $0["event"] as? String == "take" && $0["path"] != nil }) else {
             throw StudioError("the engine returned no take")
