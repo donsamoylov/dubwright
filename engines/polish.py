@@ -6,7 +6,8 @@
   он снижает сходство с персонажем;
 - высота: рисунок интонации из записи (где вверх, где вниз, ударные места), а средняя высота
   и размах — как у персонажа;
-- после переноса: окраска по образцу (убирает металл 2–4 кГц и шип), ровная громкость, мягкие края.
+- после переноса: окраска по образцу (убирает металл 2–4 кГц и шип), размытая гребенка гармоник выше 3 кГц
+  (soften_hf), ровная громкость без искажений (limit), мягкие края.
 Только numpy, scipy, librosa: новых моделей нет.
 
 speech_ltas.npy — средний спектр чистой речи (дБ, 1025 полос при 44,1 кГц и n_fft 2048), усреднен
@@ -67,13 +68,27 @@ def active_db(y):
     return 20 * np.log10(np.sqrt(np.mean(top ** 2)) + 1e-9)
 
 
-def level(y, target_db=-20.0, peak_db=-1.0):
-    y = y * 10 ** ((target_db - active_db(y)) / 20)
-    pk = np.max(np.abs(y)) + 1e-9
+def limit(y, sr, peak_db=-1.0, hold_ms=15.0):
+    """Потолок пиков без искажений: усиление снижается плавно (за ~2·hold_ms) только вокруг пиков выше порога,
+    остальной звук не меняется. Раньше стоял tanh по всему сигналу: при громкости -16 дБ пики речи (0,98)
+    почти всегда выше -1 дБ, и tanh гнул каждую громкую гласную — искажения в 2–4 кГц всего на 14–17 дБ
+    тише сигнала, «металл» местами (замеры 8 дек 2026). Только numpy и scipy."""
+    from scipy.ndimage import minimum_filter1d, uniform_filter1d
+    y = np.asarray(y, dtype=np.float32)
     lim = 10 ** (peak_db / 20)
-    if pk > lim:  # мягкое ограничение пиков, а не общий спуск громкости
-        y = np.tanh(y / lim) * lim
-    return y.astype(np.float32)
+    a = np.abs(y)
+    if a.size == 0 or a.max() <= lim:
+        return y
+    need = np.minimum(1.0, lim / np.maximum(a, 1e-9))
+    w = 2 * max(1, int(sr * hold_ms / 1000)) + 1
+    # минимум по окну, затем среднее по окну той же ширины: усиление нигде не выше нужного и меняется плавно
+    g = uniform_filter1d(minimum_filter1d(need, w, mode="nearest"), w, mode="nearest")
+    return np.clip(y * g, -lim, lim).astype(np.float32)
+
+
+def level(y, target_db=-20.0, peak_db=-1.0, sr=44100):
+    y = y * 10 ** ((target_db - active_db(y)) / 20)
+    return limit(y, sr, peak_db)
 
 
 def fades(y, sr, ms=12):
@@ -88,7 +103,7 @@ def fades(y, sr, ms=12):
 def prepare(y, sr):
     """Запись → вход для переноса: без гула ниже 70 Гц, без тишины по краям, ровная громкость.
     Верхи не поднимаем: подъем усиливал хрип и шип записи (замеры 7 дек 2026)."""
-    return level(trim(highpass(y, sr), sr), -20.0)
+    return level(trim(highpass(y, sr), sr), -20.0, sr=sr)
 
 
 # --- высота ---
@@ -304,11 +319,32 @@ def match_curve(y, target_db, sr, lo=250, max_cut=12.0, max_boost=6.0, width_oct
     return _istft(S * g[:, None], len(y)).astype(np.float32)
 
 
+def soften_hf(y, sr, amount=1.0, lo=3000.0, hi=5000.0, width_hz=450.0):
+    """Верх без «робота»: вокодер (BigVGAN у Seed-VC, Vocos у ESpeech) рисует выше 3 кГц слишком чистую гребенку
+    гармоник, у живого голоса там больше шума. Кадров с гармониками выше 3 кГц на 15 дБ над промежутками:
+    Seed-VC 41 %, ESpeech 21 %, образец 14 % (замеры 8 дек 2026) — это и слышно как металл.
+    Здесь выше 3 кГц (полностью с 5 кГц) гребенка размывается по частоте окном ~450 Гц, в логарифме, на долю
+    amount; энергия в полосе сохраняется, фаза и все ниже 3 кГц не меняются (раскат Р и окраска на месте)."""
+    from scipy.ndimage import uniform_filter1d
+    if amount <= 0:
+        return y
+    S = _stft(y)
+    M = np.abs(S) + 1e-9
+    f = np.fft.rfftfreq(N_FFT, 1 / sr)
+    w = max(3, int(round(width_hz / (sr / N_FFT))) | 1)
+    E = uniform_filter1d(M ** 2, w, axis=0, mode="nearest")
+    a = (amount * np.clip((f - lo) / (hi - lo), 0, 1))[:, None]
+    M2 = np.exp((1 - a) * np.log(M) + a * 0.5 * np.log(E))
+    M2 *= np.sqrt(E / (uniform_filter1d(M2 ** 2, w, axis=0, mode="nearest") + 1e-18))
+    return _istft(S / M * M2, len(y)).astype(np.float32)
+
+
 def finish(y, ref, sr):
     """Выход переноса → чистый голос персонажа."""
     y = highpass(y, sr, 60)
     y = match_eq(y, ref, sr, max_cut=9.0)
-    y = level(y, -16.0)
+    y = soften_hf(y, sr, 1.0)
+    y = level(y, -16.0, sr=sr)
     return fades(y, sr)
 
 
@@ -317,7 +353,7 @@ def make_speech_curve(wavs, sr=44100):
     import librosa
     curves = []
     for w in wavs:
-        y = level(librosa.load(w, sr=sr)[0], -20.0)
+        y = level(librosa.load(w, sr=sr)[0], -20.0, sr=sr)
         c = 10 * np.log10(ltas(y))
         f = librosa.fft_frequencies(sr=sr, n_fft=N_FFT)
         curves.append(c - c[(f >= 300) & (f < 1000)].mean())
@@ -326,5 +362,6 @@ def make_speech_curve(wavs, sr=44100):
 
 def tidy(y, sr):
     """Речь по тексту: модель уже говорит голосом образца, окраску не трогаем (подгонка к шумному образцу
-    давала жесткий призвук 2–4 кГц); только срез гула, ровная громкость, мягкие края."""
-    return fades(level(highpass(y, sr, 60), -16.0), sr)
+    давала жесткий призвук 2–4 кГц); только срез гула, ровная громкость (limit, без искажений), мягкие края.
+    soften_hf здесь не нужен: у дублей ESpeech гребенка выше 3 кГц близка к образцу (10 % против 14 %)."""
+    return fades(level(highpass(y, sr, 60), -16.0, sr=sr), sr)

@@ -70,13 +70,10 @@ def tame(a, sr, ref_path, lo=1000.0, max_cut=6.0, width_oct=0.5, n=2048):
     return y[: len(a)].astype(np.float32)
 
 
-def safe_peak(a, peak_db=-1.0):
-    """Запись в WAV режет все выше 1.0 жестко (треск); пики выше -1 дБ мягко скругляем."""
-    import numpy as np
-    lim = 10 ** (peak_db / 20)
-    if float(np.abs(a).max()) <= lim:
-        return a
-    return (np.tanh(a / lim) * lim).astype(np.float32)
+def safe_peak(a, sr, peak_db=-1.0):
+    """Запись в WAV режет все выше 1.0 жестко (треск); пики выше -1 дБ плавно приглушаем (polish.limit, без tanh)."""
+    import polish
+    return polish.limit(a, sr, peak_db)
 
 
 def level(a, target_db=-20.0, peak_db=-1.0):
@@ -152,7 +149,7 @@ def main():
                 a = tame(a, sr, job["ref"])
             if job.get("level"):
                 a = level(a)
-            a = safe_peak(a)
+            a = safe_peak(a, sr)
             mx.clear_cache()
             p = od / f"{job.get('name', kind)}_{k}.wav"
             write(str(p), a, sr)
