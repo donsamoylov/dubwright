@@ -3,7 +3,7 @@ import Foundation
 /// The downloaded app carries its scripts (engines/, setup/, tools/setup.py, tools/studio.py) in
 /// Contents/Resources/studio. On launch they are copied to ~/озвучка/studio, where the app runs them,
 /// once per build. Characters, recordings and takes in that folder are never touched.
-/// An app built from a clone (make_app.sh inside ~/озвучка/studio) uses the clone's own files: nothing is copied.
+/// An app built from a git clone (make_app.sh inside ~/озвучка/studio) uses the clone's own files: nothing is copied.
 enum Bundled {
     static let items = ["engines", "setup", "tools/setup.py", "tools/studio.py"]
 
@@ -12,7 +12,9 @@ enum Bundled {
         guard let src = Bundle.main.resourceURL?.appendingPathComponent("studio"),
               fm.fileExists(atPath: src.path) else { return }
         let app = Bundle.main.bundleURL.standardizedFileURL.path
-        if app.hasPrefix(Paths.studio.standardizedFileURL.path + "/") { return }
+        // built from a git clone: the clone's own files are newer, nothing to copy
+        if app.hasPrefix(Paths.studio.standardizedFileURL.path + "/"),
+           fm.fileExists(atPath: Paths.studio.appendingPathComponent(".git").path) { return }
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         let stamp = Paths.studio.appendingPathComponent(".bundled-build")
         if (try? String(contentsOf: stamp, encoding: .utf8)) == build { return }
