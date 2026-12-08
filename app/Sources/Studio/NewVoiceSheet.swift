@@ -12,7 +12,7 @@ struct NewVoiceSheet: View {
     @State private var origSample: URL? = nil
     @State private var origPrompt = ""
     @State private var name = ""
-    @State private var project = "observer"
+    @State private var project = ""
     @State private var sample: URL? = nil
     @State private var prompt = ""
     @State private var sampleText = ""   // что сказано в образце (нужно для реплик по тексту)
@@ -133,7 +133,8 @@ struct NewVoiceSheet: View {
                 origPrompt = prompt
                 sampleText = (v.refs["ru"] ?? v.refs.values.first)?.text.replacingOccurrences(of: "+", with: "") ?? ""
             } else if let g = group { project = g.project
-            } else if let p = store.voice?.project { project = p }
+            } else if let p = store.voice?.project, store.registry.projects[p] != nil { project = p }
+            if store.registry.projects[project] == nil { project = store.defaultProject }
         }
     }
 

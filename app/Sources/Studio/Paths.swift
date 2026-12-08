@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-/// Пути проекта «озвучка». Модели и окружения игры только читаем.
+/// Пути приложения: все лежит в ~/озвучка.
 enum Paths {
     static let home = FileManager.default.homeDirectoryForCurrentUser
     static let oz = home.appendingPathComponent("озвучка")

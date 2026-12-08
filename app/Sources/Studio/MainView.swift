@@ -108,7 +108,7 @@ struct MainView: View {
                     Label("New Character", systemImage: "plus").lineLimit(1).fixedSize()
                 }
                 Spacer(minLength: 4)
-                Button { askNewGroup(store.voice?.project ?? store.projectKeys.first ?? "observer") } label: {
+                Button { askNewGroup(store.voice?.project ?? store.defaultProject) } label: {
                     Image(systemName: "folder.badge.plus")
                 }
                 .help("New character group")

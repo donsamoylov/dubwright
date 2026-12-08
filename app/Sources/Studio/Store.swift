@@ -155,7 +155,32 @@ final class Store: ObservableObject {
             try? fm.copyItem(at: Paths.studio.appendingPathComponent("setup/voices.default.json"), to: Paths.voices)
         }
         guard let d = try? Data(contentsOf: Paths.voices) else { error = "studio/voices.json not found"; return }
-        do { registry = try JSONDecoder().decode(Registry.self, from: d) } catch { self.error = "voices.json: \(error)" }
+        do { registry = try JSONDecoder().decode(Registry.self, from: d) } catch { self.error = "voices.json: \(error)"; return }
+        healProjects()
+    }
+
+    /// проект по умолчанию: первый из списка; списка нет — «My characters»
+    var defaultProject: String {
+        if registry.projects.isEmpty { registry.projects["mine"] = Project(title: "My characters", prefix: "VOX") }
+        return projectKeys.first ?? "mine"
+    }
+
+    /// персонаж или группа с проектом, которого нет в списке (раньше новый персонаж мог попасть в чужой проект):
+    /// переносим в проект по умолчанию, файлы и ID не трогаем, чтобы ничего не потерялось
+    private func healProjects() {
+        let lost = registry.voices.filter { registry.projects[$0.project] == nil }
+        guard !lost.isEmpty else { return }
+        let to = defaultProject
+        for i in registry.voices.indices where registry.projects[registry.voices[i].project] == nil {
+            registry.voices[i].project = to
+        }
+        saveVoices()
+        reloadGroups()
+        var changed = false
+        for i in groups.groups.indices where registry.projects[groups.groups[i].project] == nil {
+            groups.groups[i].project = to; changed = true
+        }
+        if changed { saveGroups() }
     }
 
     private func saveVoices() {
@@ -460,7 +485,8 @@ final class Store: ObservableObject {
     /// один дубль за нажатие: по записи (Seed-VC) или по тексту (ESpeech для русского, VoxCPM2 для английского)
     func generate() {
         guard let v = voice, !busy else { return }
-        guard let project = registry.projects[v.project] else { error = "project \(v.project) not found"; return }
+        if registry.projects[v.project] == nil { healProjects() }
+        guard let v = voice, let project = registry.projects[v.project] else { error = "this character has no project; pick it again"; return }
         let fromText = mode == .text
         if fromText {
             guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
