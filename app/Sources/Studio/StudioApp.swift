@@ -18,6 +18,8 @@ struct StudioApp: App {
     @StateObject private var player = Player()
     @StateObject private var setup = Setup()
 
+    init() { Bundled.sync() }
+
     var body: some Scene {
         WindowGroup("Dubwright") {
             Root()

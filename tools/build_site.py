@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
 BASE = "https://donsamoylov.github.io/dubwright/"
 REPO = "https://github.com/donsamoylov/dubwright"
-VERSION = "0.2.0"
+VERSION = "0.2.1"
+DOWNLOAD = REPO + "/releases/latest/download/Dubwright.zip"
 FONTS = "https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600&family=Unbounded:wght@500;600&display=swap"
 
 CHECK = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="#3cc8f5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
@@ -98,10 +99,16 @@ L = {
         ],
         inst_h="Install",
         req="macOS 14 or later, Apple Silicon (M1 or newer), Xcode Command Line Tools, about 18 GB of free space.",
+        dl="Download Dubwright",
         steps=[
+            ("Download Dubwright.zip, open it and drag Dubwright to Applications.", None),
+            ("Open it. If macOS says it can’t verify the developer, click Done, then System Settings ▸ Privacy & Security ▸ Open Anyway. Or run once:", "xattr -dr com.apple.quarantine /Applications/Dubwright.app"),
+            ("The first launch shows only the download screen until all models are in place; an interrupted download continues next time.", None),
+        ],
+        src_h="Or build it yourself",
+        src_steps=[
             ("Get the code.", "git clone https://github.com/donsamoylov/dubwright.git ~/озвучка/studio"),
-            ("Build the app.", "~/озвучка/studio/make_app.sh"),
-            ("Open it. The first launch shows only the download screen until all models are in place; an interrupted download continues next time.", "open ~/озвучка/studio/Dubwright.app"),
+            ("Build and open the app.", "~/озвучка/studio/make_app.sh && open ~/озвучка/studio/Dubwright.app"),
         ],
         copy="Copy",
         faq_h="Questions",
@@ -171,10 +178,16 @@ L = {
         ],
         inst_h="Установка",
         req="macOS 14 и новее, Apple Silicon (M1 и новее), Xcode Command Line Tools, около 18 ГБ свободного места.",
+        dl="Скачать Dubwright",
         steps=[
+            ("Скачайте Dubwright.zip, откройте его и перетащите Dubwright в «Программы».", None),
+            ("Откройте приложение. Если macOS пишет, что не может проверить разработчика, нажмите «Готово», затем «Системные настройки» ▸ «Конфиденциальность и безопасность» ▸ «Все равно открыть». Или один раз выполните:", "xattr -dr com.apple.quarantine /Applications/Dubwright.app"),
+            ("При первом запуске виден только экран загрузки, пока не скачаются все модели; прерванная загрузка продолжится в следующий раз.", None),
+        ],
+        src_h="Или соберите сами",
+        src_steps=[
             ("Скачайте код.", "git clone https://github.com/donsamoylov/dubwright.git ~/озвучка/studio"),
-            ("Соберите приложение.", "~/озвучка/studio/make_app.sh"),
-            ("Откройте его. При первом запуске виден только экран загрузки, пока не скачаются все модели; прерванная загрузка продолжится в следующий раз.", "open ~/озвучка/studio/Dubwright.app"),
+            ("Соберите и откройте приложение.", "~/озвучка/studio/make_app.sh && open ~/озвучка/studio/Dubwright.app"),
         ],
         copy="Копировать",
         faq_h="Вопросы",
@@ -202,7 +215,7 @@ def page(lang):
             "@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Dubwright",
             "description": t["desc"], "url": url, "image": BASE + f"assets/og-{lang}.png",
             "applicationCategory": "MultimediaApplication", "operatingSystem": "macOS 14 or later, Apple Silicon",
-            "softwareVersion": VERSION, "downloadUrl": REPO, "inLanguage": lang,
+            "softwareVersion": VERSION, "downloadUrl": DOWNLOAD, "inLanguage": lang,
             "license": "https://opensource.org/licenses/MIT", "isAccessibleForFree": True,
             "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
             "author": {"@type": "Person", "name": "donsamoylov", "url": "https://github.com/donsamoylov"},
@@ -223,9 +236,12 @@ def page(lang):
     cast = "".join(f"<div><h3>{e(a)}</h3><p>{e(b)}</p></div>" for a, b in t["cast"])
     priv = "".join(f"<p>{p}</p>" for p in t["priv_p"])
     rows = "".join(f'<tr><td><a href="{u}">{e(n)}</a></td><td>{e(d)}</td><td>{e(l)}</td></tr>' for n, u, d, l in t["models"])
-    steps = "".join(
-        f'<li><p>{e(a)}</p><div class="code"><code>{e(c)}</code><button class="copy" type="button">{e(t["copy"])}</button></div></li>'
-        for a, c in t["steps"])
+    def step_list(items):
+        return "".join(
+            f'<li><p>{e(a)}</p>' + (f'<div class="code"><code>{e(c)}</code><button class="copy" type="button">{e(t["copy"])}</button></div>' if c else "") + "</li>"
+            for a, c in items)
+    steps = step_list(t["steps"])
+    src_steps = step_list(t["src_steps"])
     faq = "".join(f"<details><summary>{e(q)}</summary><p>{e(a)}</p></details>" for q, a in t["faq"])
     return f"""<!doctype html>
 <html lang="{lang}">
@@ -330,7 +346,10 @@ def page(lang):
 <section id="install" aria-labelledby="install-h">
   <h2 id="install-h">{e(t["inst_h"])}</h2>
   <p class="req">{e(t["req"])}</p>
+  <p><a class="btn" href="{DOWNLOAD}">{e(t["dl"])}</a></p>
   <ol class="steps">{steps}</ol>
+  <h3>{e(t["src_h"])}</h3>
+  <ol class="steps">{src_steps}</ol>
 </section>
 
 <section id="faq" aria-labelledby="faq-h">
