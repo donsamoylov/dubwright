@@ -105,11 +105,6 @@ L = {
             ("Open it. If macOS says it can’t verify the developer, click Done, then System Settings ▸ Privacy & Security ▸ Open Anyway. Or run once:", "xattr -dr com.apple.quarantine /Applications/Dubwright.app"),
             ("The first launch shows only the download screen until all models are in place; an interrupted download continues next time.", None),
         ],
-        src_h="Or build it yourself",
-        src_steps=[
-            ("Get the code.", "git clone https://github.com/donsamoylov/dubwright.git ~/озвучка/studio"),
-            ("Build and open the app.", "~/озвучка/studio/make_app.sh && open ~/озвучка/studio/Dubwright.app"),
-        ],
         copy="Copy",
         faq_h="Questions",
         faq=[
@@ -184,11 +179,6 @@ L = {
             ("Откройте приложение. Если macOS пишет, что не может проверить разработчика, нажмите «Готово», затем «Системные настройки» ▸ «Конфиденциальность и безопасность» ▸ «Все равно открыть». Или один раз выполните:", "xattr -dr com.apple.quarantine /Applications/Dubwright.app"),
             ("При первом запуске виден только экран загрузки, пока не скачаются все модели; прерванная загрузка продолжится в следующий раз.", None),
         ],
-        src_h="Или соберите сами",
-        src_steps=[
-            ("Скачайте код.", "git clone https://github.com/donsamoylov/dubwright.git ~/озвучка/studio"),
-            ("Соберите и откройте приложение.", "~/озвучка/studio/make_app.sh && open ~/озвучка/studio/Dubwright.app"),
-        ],
         copy="Копировать",
         faq_h="Вопросы",
         faq=[
@@ -241,7 +231,6 @@ def page(lang):
             f'<li><p>{e(a)}</p>' + (f'<div class="code"><code>{e(c)}</code><button class="copy" type="button">{e(t["copy"])}</button></div>' if c else "") + "</li>"
             for a, c in items)
     steps = step_list(t["steps"])
-    src_steps = step_list(t["src_steps"])
     faq = "".join(f"<details><summary>{e(q)}</summary><p>{e(a)}</p></details>" for q, a in t["faq"])
     return f"""<!doctype html>
 <html lang="{lang}">
@@ -348,8 +337,6 @@ def page(lang):
   <p class="req">{e(t["req"])}</p>
   <p><a class="btn" href="{DOWNLOAD}">{e(t["dl"])}</a></p>
   <ol class="steps">{steps}</ol>
-  <h3>{e(t["src_h"])}</h3>
-  <ol class="steps">{src_steps}</ol>
 </section>
 
 <section id="faq" aria-labelledby="faq-h">
