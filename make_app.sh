@@ -8,6 +8,9 @@
 set -e
 cd "${0:A:h}"
 ROOT=$PWD
+# version: VERSION=…, else the latest v* tag of this clone (the updater compares it with GitHub releases)
+VERSION=${VERSION:-$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null)}
+VERSION=${VERSION#v}; VERSION=${VERSION:-0.0.0}
 ( cd app && nice -n 10 swift build -c release 2>&1 | tail -20 )
 BIN=app/.build/release/Studio
 [[ -x $BIN ]] || { echo "missing $BIN"; exit 1; }
@@ -34,7 +37,7 @@ cat > $APP/Info.plist <<PLIST
   <key>CFBundleExecutable</key><string>Studio</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${VERSION:-0.2.1}</string>
+  <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>CFBundleVersion</key><string>$(date +%Y%m%d%H%M)</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
