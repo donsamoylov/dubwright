@@ -39,6 +39,14 @@ def main():
     import torch
     from f5_tts.infer.utils_infer import chunk_text, infer_process, load_model, load_vocoder, preprocess_ref_audio_text
     from f5_tts.model import DiT
+    import torchaudio
+
+    # torchaudio >= 2.9 reads audio through torchcodec, which needs FFmpeg libraries that a plain Mac lacks
+    # ("Could not load libtorchcodec"). F5 only reads WAV, so read it with soundfile.
+    def load_wav(path, *a, **kw):
+        d, sr = sf.read(str(path), dtype="float32", always_2d=True)
+        return torch.from_numpy(np.ascontiguousarray(d.T)), sr
+    torchaudio.load = load_wav
 
     log("loading ESpeech")
     model = load_model(DiT, MODEL_CFG, str(CKPT), vocab_file=str(VOCAB))
