@@ -8,8 +8,8 @@ op "tts": {"ref": wav образца, "ref_text": текст образца с �
   Один дубль за задание. Длинный текст режется на куски (как у F5), у каждого своя длина:
   формула F5 по образцу + pad (без запаса F5 обрывает последнее слово).
   События: progress {pct 0..1} по шагам диффузии, take {path, sr, sec, seed}.
-  «*слово*» — выделить интонацией: слово уходит в модель заглавными (ритм не меняется, слово звучит ярче);
-  звук после модели не правится (раньше выделение делал второй проход Seed-VC: дрожал тембр, появлялся писк).
+  «*слово*» идет обычным словом: заглавными модель коверкает слова, второй проход Seed-VC давал писк,
+  поэтому выделения интонацией в русском нет (в приложении его и не предлагаем).
   Доводка: polish.tidy (срез гула, громкость, края), окраску под образец не подгоняем.
 """
 import os
@@ -26,11 +26,14 @@ MODELS = Path(os.environ.get("DUBWRIGHT_ESPEECH") or Path.home() / "озвучк
 CKPT, VOCAB = MODELS / "espeech_tts_256k.pt", MODELS / "vocab.txt"
 MODEL_CFG = dict(dim=1024, depth=22, heads=16, ff_mult=2, text_dim=512, conv_layers=4)
 NFE = 48
+CFG = 2.0  # насколько строго модель следует тексту (у F5 по умолчанию 2)
 
 
 def prompt(text):
-    """разметка приложения → текст для модели: «*слово*» заглавными (Ъ в словаре только строчная)"""
-    return re.sub(r"\*([^*]+)\*", lambda m: m.group(1).upper().replace("Ъ", "ъ"), text)
+    """разметка приложения → текст для модели: «*слово*» идет обычным словом.
+    Заглавные ESpeech читает как аббревиатуру и коверкает слово («КАК» → «ка-а-ка», длинные тоже),
+    а другого способа выделить слово без порчи звука у модели нет, поэтому в русском выделения нет."""
+    return re.sub(r"\*([^*]+)\*", r"\1", text)
 
 
 def main():
@@ -96,6 +99,7 @@ def main():
             for part in parts:
                 fix = rdur + rate * len(part.encode("utf-8")) / speed + pad
                 w, sr, _ = infer_process(rp, rt, part, model, vocoder, cross_fade_duration=0.15, nfe_step=NFE,
+                                         cfg_strength=float(job.get("cfg", CFG)),
                                          speed=speed, fix_duration=fix, show_info=lambda *a: None, progress=None)
                 waves.append(np.asarray(w, dtype=np.float32))
                 waves.append(np.zeros(int(sr * 0.12), dtype=np.float32))

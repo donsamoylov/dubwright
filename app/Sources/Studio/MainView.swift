@@ -248,7 +248,7 @@ struct MainView: View {
 
     private var lineHint: String {
         if store.mode == .audio { return "Say the line the way it should sound: stress, intonation, emotion." }
-        return store.lang == "ru" ? "Type the line. Stress is placed automatically; click a word to move it or to emphasize it."
+        return store.lang == "ru" ? "Type the line. Stress is placed automatically; click a word to move it."
             : "Type the line; click a word to emphasize it."
     }
 
@@ -290,15 +290,18 @@ struct MainView: View {
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25)))
             if !store.tokens.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(store.lang == "ru" ? "Stress and emphasis" : "Emphasis").font(.callout.bold())
+                    Text(store.lang == "ru" ? "Stress" : "Emphasis").font(.callout.bold())
                     FlowLayout(spacing: 0, lineSpacing: 6) {
                         ForEach(store.tokens) { tok in
                             if tok.isWord { WordChip(tok: tok) } else { Text(tok.text).font(.title3) }
                         }
                     }
                     HStack(spacing: 6) {
-                        RoundedRectangle(cornerRadius: 2).fill(Color.white).frame(width: 12, height: 9)
-                        Text(store.lang == "ru" ? "emphasized by intonation: higher, longer, louder. Stress fixes are remembered for all lines."
+                        if store.lang != "ru" {
+                            RoundedRectangle(cornerRadius: 2).fill(Color.white).frame(width: 12, height: 9)
+                        }
+                        // в русском выделения нет: ESpeech коверкает выделенные слова (см. esp_worker.prompt)
+                        Text(store.lang == "ru" ? "Stress fixes are remembered for all lines."
                              : "emphasized by intonation: higher, longer, louder.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
@@ -564,16 +567,20 @@ struct WordChip: View {
     @State private var open = false
 
     private var choosable: Bool { store.lang == "ru" && tok.vowelCount > 1 && tok.options.count > 1 }
+    /// выделение интонацией есть только в английском (VoxCPM2)
+    private var canEmph: Bool { store.lang != "ru" }
+    private var emph: Bool { canEmph && tok.emph }
 
     var body: some View {
         Button { open = true } label: {
-            styled(tok.text, onWhite: tok.emph)
+            styled(tok.text, onWhite: emph)
                 .font(.title3)
-                .padding(.horizontal, tok.emph ? 3 : 0)
-                .background(RoundedRectangle(cornerRadius: 4).fill(tok.emph ? Color.white : .clear))
+                .padding(.horizontal, emph ? 3 : 0)
+                .background(RoundedRectangle(cornerRadius: 4).fill(emph ? Color.white : .clear))
         }
         .buttonStyle(.plain)
-        .help(tok.emph ? "Emphasized. Click to change" : "Click to emphasize" + (choosable ? " or move the stress" : ""))
+        .disabled(!canEmph && !choosable)
+        .help(canEmph ? (emph ? "Emphasized. Click to change" : "Click to emphasize") : (choosable ? "Click to move the stress" : ""))
         .popover(isPresented: $open, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 4) {
                 if choosable {
@@ -592,17 +599,19 @@ struct WordChip: View {
                         .buttonStyle(.plain)
                         .padding(.vertical, 3)
                     }
-                    Divider().padding(.vertical, 2)
+                    if canEmph { Divider().padding(.vertical, 2) }
                 }
-                Button {
-                    store.toggleEmphasis(tok.id)
-                    open = false
-                } label: {
-                    Label(tok.emph ? "Remove emphasis" : "Emphasize", systemImage: tok.emph ? "minus.circle" : "waveform.badge.plus")
-                        .contentShape(Rectangle())
+                if canEmph {
+                    Button {
+                        store.toggleEmphasis(tok.id)
+                        open = false
+                    } label: {
+                        Label(tok.emph ? "Remove emphasis" : "Emphasize", systemImage: tok.emph ? "minus.circle" : "waveform.badge.plus")
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.vertical, 3)
                 }
-                .buttonStyle(.plain)
-                .padding(.vertical, 3)
             }
             .padding(12)
             .frame(minWidth: 160)

@@ -187,6 +187,90 @@ def map_f0(f0_src, f0_ref, y16=None, range_min=0.8, range_max=1.5):
     return out
 
 
+# --- раскат Р ---
+
+def _env_db(y, sr):
+    """Огибающая речи (150–6000 Гц), дБ, шаг 1 мс, окно 5 мс."""
+    import librosa
+    from scipy.signal import butter, sosfiltfilt
+    y = sosfiltfilt(butter(4, [150, 6000], "bp", fs=sr, output="sos"), y)
+    h = sr // 1000
+    return 20 * np.log10(librosa.feature.rms(y=y, frame_length=5 * h, hop_length=h, center=True)[0] + 1e-6)
+
+
+def _lp(x, hz):
+    from scipy.signal import butter, sosfiltfilt
+    return sosfiltfilt(butter(2, hz, "lp", fs=1000, output="sos"), x)
+
+
+def _top(L):
+    """Верхняя огибающая без смыканий: максимум по 45 мс, сглаженный до 8 Гц."""
+    from scipy.ndimage import maximum_filter1d
+    return _lp(maximum_filter1d(L, 45), 8)
+
+
+def trills(src, sr, f0=None, prom=8.0):
+    """Участки раската Р в записи: 2 и больше коротких провала огибающей подряд с шагом 24–55 мс (18–40 Гц).
+    Хрип (пульсы чаще 40 Гц) по шагу не проходит; с f0 (RMVPE, 16 кГц, шаг 10 мс) отбрасываются еще места,
+    где высота проваливается на октаву вниз (скрип связок, а не язык). Выход: [(начало, конец)] в мс."""
+    from scipy.signal import find_peaks
+    L = _lp(_env_db(src, sr), 45)
+    T = _top(L)
+    act = T > T.max() - 25
+    pk, _ = find_peaks(-L, prominence=prom, width=(2, 30))
+    pk = [p for p in pk if act[p] and T[p] - L[p] >= prom]
+    groups, g = [], []
+    for p in pk + [10 ** 9]:
+        if g and 24 <= p - g[-1] <= 55:
+            g.append(p)
+            continue
+        if len(g) >= 2:
+            groups.append((g[0] - 25, g[-1] + 25))
+        g = [p]
+    if f0 is not None and (np.asarray(f0) > 1).sum() > 5:
+        f0 = np.asarray(f0)
+        med = np.median(f0[f0 > 1])
+        keep = []
+        for a, b in groups:
+            seg = f0[max(0, a // 10):b // 10 + 1]
+            vs = seg[seg > 1]
+            near = f0[max(0, a // 10 - 3):b // 10 + 4]
+            near = near[near > 1]
+            if len(vs) >= 0.5 * len(seg) and (near < 0.7 * med).mean() <= 0.1:
+                keep.append((a, b))
+        groups = keep
+    return groups
+
+
+def keep_trill(y, src, sr, f0=None, max_cut=25.0, ramp_ms=10):
+    """Раскат Р из записи в голос персонажа. Seed-VC слышит запись кадрами по 20 мс (whisper) и рисует Р
+    гладкой, как английскую [ɹ]: удары языка (провалы ~25 Гц) пропадают. Здесь на найденных участках раската
+    (trills) огибающая выхода получает те же провалы, что в записи; вне их звук не меняется.
+    y и src — моно одной частоты и одной разметки по времени (выход convert и его вход)."""
+    groups = trills(src, sr, f0)
+    if not groups:
+        return y
+    n = min(len(y), len(src))
+    Ls = _lp(_env_db(src[:n], sr), 45)
+    Lo = _lp(_env_db(y[:n], sr), 45)
+    m = min(len(Ls), len(Lo))
+    Ls, Lo = Ls[:m], Lo[:m]
+    want = Ls - _top(Ls)  # провалы записи, дБ (0 на открытой фазе)
+    have = Lo - _top(Lo)
+    w = np.zeros(m)
+    for a, b in groups:
+        a, b = max(0, a), min(m, b)
+        if b - a < 2 * ramp_ms:
+            continue
+        r = np.ones(b - a)
+        ramp = 0.5 - 0.5 * np.cos(np.linspace(0, np.pi, ramp_ms))
+        r[:ramp_ms], r[-ramp_ms:] = ramp, ramp[::-1]
+        w[a:b] = np.maximum(w[a:b], r)
+    g = np.clip(want - have, -max_cut, 0) * w
+    gain = 10 ** (np.interp(np.arange(len(y)) / sr * 1000, np.arange(m), g) / 20)
+    return (y * gain).astype(np.float32)
+
+
 # --- окраска ---
 
 def ltas(y):

@@ -7,6 +7,7 @@
 op "vc": {"source": wav, "ref": образец голоса, "steps": 50, "cfg": CFG, "auto_f0": true, "shift": 0 (полутоны),
           "clean": true, "takes": 1, "seed": int, "out_dir"}
   auto_f0: рисунок интонации из записи (где вверх, где вниз, ударные места), средняя высота и размах — персонажа.
+  Раскат Р переносится из записи всегда (polish.keep_trill): сама модель делает Р гладкой, как английскую.
   clean: запись готовится до переноса (гул, тишина по краям, громкость), высота очищается от хрипа,
          а голос доводится после (окраска по образцу без металла и шипа, ровная громкость) — см. polish.py.
 """
@@ -99,7 +100,9 @@ def convert(I, models, s_np, r_np, steps, cfg, auto_f0, shift, seed, prog=None):
         prev = w[0, -ov_w:]
         done += vt.size(2) - ov_f
     fm.tqdm = orig_tqdm
-    return np.concatenate(chunks).astype("float32"), sr
+    y = np.concatenate(chunks).astype("float32")
+    # раскат Р: модель рисует Р гладкой (как английскую [ɹ]), удары языка переносим из записи
+    return polish.keep_trill(y, s_np, sr, fa), sr
 
 
 def main():
