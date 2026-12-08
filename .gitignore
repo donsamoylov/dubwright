@@ -22,3 +22,5 @@ tools/seed_voices.py
 tools/dedupe_clone.py
 tools/migrate_models.py
 .claude/
+/build/
+.bundled-build

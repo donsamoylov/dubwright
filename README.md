@@ -10,17 +10,28 @@ Website: [donsamoylov.github.io/dubwright](https://donsamoylov.github.io/dubwrig
 
 Requirements: macOS 14+, Apple Silicon, Xcode command line tools, about 18 GB of free disk space.
 
+1. Download [Dubwright.zip](https://github.com/donsamoylov/dubwright/releases/latest/download/Dubwright.zip), open it and drag Dubwright to Applications.
+2. Open it. If macOS says it can't verify the developer, click **Done**, then **System Settings ▸ Privacy & Security ▸ Open Anyway**. Or run once:
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Dubwright.app
+   ```
+
+The app keeps its scripts inside the bundle and copies them to `~/озвучка/studio` on first launch (and after each update).
+
+Or build it yourself:
+
 ```bash
 git clone https://github.com/donsamoylov/dubwright.git ~/озвучка/studio
 ```
 
 ```bash
-~/озвучка/studio/make_app.sh
+~/озвучка/studio/make_app.sh && open ~/озвучка/studio/Dubwright.app
 ```
 
-```bash
-open ~/озвучка/studio/Dubwright.app
-```
+## Releases
+
+`git tag v1.2.3 && git push origin v1.2.3` — GitHub Actions (`.github/workflows/release.yml`) builds the app and attaches `Dubwright.zip` to the release. With the `DEVELOPER_ID_CERT_P12`, `DEVELOPER_ID_CERT_PASSWORD`, `NOTARY_KEY_P8`, `NOTARY_KEY_ID` and `NOTARY_ISSUER_ID` secrets set, it is signed with Developer ID and notarized; without them, ad-hoc.
 
 On first launch Dubwright downloads what it needs (Seed-VC code, three Python environments, voice models; about 15 GB from GitHub and Hugging Face) and shows only the download screen until everything is in place. Each model has its own license; the links are on that screen and in `setup/manifest.json`. An interrupted download continues on the next launch. **Dubwright → Models…** shows what is installed.
 

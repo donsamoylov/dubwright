@@ -1,0 +1,93 @@
+# Dubwright build. Push to main: a check build. Tag v1.2.3: a release with build/Dubwright.zip.
+# With the Developer ID secrets set, the release is signed and notarized by Apple (opens without warnings);
+# without them it is signed ad-hoc and macOS asks to confirm the first launch (Open Anyway).
+#   DEVELOPER_ID_CERT_P12       base64 of the "Developer ID Application" certificate with its key (.p12)
+#   DEVELOPER_ID_CERT_PASSWORD  password of that .p12
+#   NOTARY_KEY_P8               App Store Connect API key (.p8 file contents)
+#   NOTARY_KEY_ID, NOTARY_ISSUER_ID  its Key ID and Issuer ID
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['docs/**', 'README.md']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="${GITHUB_REF_NAME#v}"; else V=0.0.0; fi
+          echo "VERSION=$V" >> "$GITHUB_ENV"
+          mkdir -p ~/.Trash
+
+      - name: Developer ID certificate
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          CERT_P12: ${{ secrets.DEVELOPER_ID_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+        run: |
+          if [ -z "$CERT_P12" ]; then
+            echo "::warning::DEVELOPER_ID_CERT_P12 is not set: ad-hoc signature, no notarization"
+            exit 0
+          fi
+          KC="$RUNNER_TEMP/signing.keychain-db"
+          KC_PASS=$(openssl rand -hex 16)
+          echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KC_PASS" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KC_PASS" "$KC"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KC" -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KC_PASS" "$KC"
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          ID=$(security find-identity -v -p codesigning "$KC" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')
+          [ -n "$ID" ] || { echo "::error::no Developer ID Application identity in the certificate"; exit 1; }
+          echo "SIGN_ID=$ID" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: ./make_app.sh --zip
+
+      - name: Notarize
+        if: startsWith(github.ref, 'refs/tags/v') && env.SIGN_ID != ''
+        env:
+          NOTARY_KEY_P8: ${{ secrets.NOTARY_KEY_P8 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
+        run: |
+          if [ -z "$NOTARY_KEY_P8" ]; then echo "::warning::NOTARY_KEY_P8 is not set: signed, not notarized"; exit 0; fi
+          KEY="$RUNNER_TEMP/notary.p8"
+          printf '%s\n' "$NOTARY_KEY_P8" > "$KEY"
+          xcrun notarytool submit build/Dubwright.zip --key "$KEY" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID" --wait --timeout 30m
+          rm "$KEY"
+          xcrun stapler staple Dubwright.app
+          rm build/Dubwright.zip
+          ditto -c -k --keepParent Dubwright.app build/Dubwright.zip
+          spctl --assess --type execute -vv Dubwright.app
+
+      - name: Check
+        run: codesign -dvv Dubwright.app 2>&1 | grep -E 'Identifier|Authority|Signature|TeamIdentifier|Runtime' || true
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dubwright-${{ env.VERSION }}
+          path: build/Dubwright.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 \
+            && gh release upload "$GITHUB_REF_NAME" build/Dubwright.zip --clobber \
+            || gh release create "$GITHUB_REF_NAME" build/Dubwright.zip --title "Dubwright $VERSION" --generate-notes
