@@ -136,6 +136,58 @@ def _frames16(y16, n):
     return np.stack([pad[i * 160: i * 160 + 640] for i in range(n)])
 
 
+def _fix_octaves(lf, v, jump=0.6, max_ms=150):
+    """Починка октавных ошибок высоты: только короткие куски (до 150 мс), которые отделены от соседей скачком
+    больше 0,6 октавы за один кадр (10 мс) — так голос не ходит, это сбой измерения. Кусок сдвигается на целые
+    октавы к соседям. Плавные взлеты и падения любой глубины не трогаем: раньше все дальше 0,7 октавы от средней
+    высоты сдвигалось на октаву, и у выразительной речи ударный взлет уходил вниз, а падение в конце фразы — вверх
+    (10 % кадров, скачки внутри слога; замеры 21 дек 2026)."""
+    o = np.log(2)
+    lf = lf.copy()
+    n = len(lf)
+    i = 0
+    while i < n:
+        if not v[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and v[j]:
+            j += 1
+        cuts = [i] + [k for k in range(i + 1, j) if abs(lf[k] - lf[k - 1]) > jump * o] + [j]
+        for _ in range(3):  # после сдвига соседний скачок может исчезнуть
+            changed = False
+            for a, b in zip(cuts[:-1], cuts[1:]):
+                if b - a > max_ms // 10:
+                    continue
+                left = lf[a - 1] if a > i else None
+                right = lf[b] if b < j else None
+                if left is not None and right is not None:
+                    d1, d2 = left - lf[a], right - lf[b - 1]
+                    if abs(d1) <= jump * o or abs(d2) <= jump * o or d1 * d2 < 0:
+                        continue
+                    shift = np.round((d1 + d2) / 2 / o) * o
+                elif (left is not None or right is not None) and b - a <= 6 and j - i >= 3 * (b - a):
+                    d = left - lf[a] if left is not None else right - lf[b - 1]
+                    if abs(d) <= jump * o:
+                        continue
+                    shift = np.round(d / o) * o
+                else:
+                    continue
+                if shift:
+                    lf[a:b] += shift
+                    changed = True
+            if not changed:
+                break
+        i = j
+    return lf
+
+
+def _soft_range(x, lo, hi, knee):
+    """Мягкие границы: ближе knee к границе ход сжимается, за границу значение не выходит."""
+    x = np.where(x > hi - knee, hi - knee + knee * np.tanh((x - (hi - knee)) / knee), x)
+    return np.where(x < lo + knee, lo + knee - knee * np.tanh(((lo + knee) - x) / knee), x)
+
+
 def smooth_f0(f0, y16, gap_ms=150, win=5):
     """Высота без хрипа (шаг 10 мс, вход 16 кГц): медиана, починка октав, хриплые провалы внутри голоса
     заполняются по прямой (громко и спектр низкий — это голос, а не с/ш/ф), щелчки короче 40 мс убираются,
@@ -150,13 +202,7 @@ def smooth_f0(f0, y16, gap_ms=150, win=5):
     fq = np.fft.rfftfreq(640, 1 / 16000)
     cen = (S * fq).sum(1) / (S.sum(1) + 1e-12)
     lf = _medfilt_runs(np.log(np.where(v, f0, 1.0)), v, k=5)
-    med = np.median(lf[v])
-    lim = 0.7 * np.log(2)
-    for i in np.where(v)[0]:
-        while lf[i] < med - lim:
-            lf[i] += np.log(2)
-        while lf[i] > med + lim:
-            lf[i] -= np.log(2)
+    lf = _fix_octaves(lf, v)
     idx = np.where(v)[0]
     v2 = v.copy()
     for a, b in zip(idx[:-1], idx[1:]):
@@ -187,7 +233,10 @@ def smooth_f0(f0, y16, gap_ms=150, win=5):
 
 def map_f0(f0_src, f0_ref, y16=None, range_min=0.8, range_max=1.5):
     """Рисунок интонации из записи, средняя высота и размах — персонажа. Вход и выход в Гц (numpy).
-    С y16 (запись 16 кГц) высота сначала чистится от хрипа (smooth_f0), потом размах тянется не больше чем в 1,5 раза."""
+    С y16 (запись 16 кГц) высота сначала чистится от хрипа (smooth_f0), потом размах тянется не больше чем в 1,5 раза
+    и мягко удерживается в пределах высоты образца (от 2 до 98 % его кадров с запасом в полутон, но не уже ±7
+    полутонов от средней): без границ пики выразительной записи улетали выше всего, что есть в образце (627 Гц при
+    потолке образца 545), голос пищал и переставал быть похожим."""
     if (f0_src > 1).sum() < 3 or (f0_ref > 1).sum() < 3:
         return f0_src
     if y16 is not None:
@@ -198,7 +247,10 @@ def map_f0(f0_src, f0_ref, y16=None, range_min=0.8, range_max=1.5):
     mu_a, sd_a = _robust(lf)
     mu_o, sd_o = _robust(np.log(f0_ref[f0_ref > 1]))
     k = float(np.clip(sd_o / sd_a, range_min, range_max))
-    out[v] = np.exp((lf - mu_a) * k + mu_o)
+    st = np.log(2) / 12
+    lo, hi = np.percentile(np.log(f0_ref[f0_ref > 1]), [2, 98])
+    lo, hi = min(lo - st, mu_o - 7 * st), max(hi + st, mu_o + 7 * st)
+    out[v] = np.exp(_soft_range((lf - mu_a) * k + mu_o, lo, hi, 3 * st))
     return out
 
 
