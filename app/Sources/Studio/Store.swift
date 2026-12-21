@@ -21,6 +21,11 @@ final class Store: ObservableObject {
     @Published var mode = SourceMode(rawValue: UserDefaults.standard.string(forKey: "sourceMode") ?? "") ?? .audio {
         didSet { UserDefaults.standard.set(mode.rawValue, forKey: "sourceMode"); scheduleAccent() }
     }
+    /// модель переноса по записи: speech — живой голос, ближе к образцу; pitch — интонация записи точь-в-точь
+    enum TransferModel: String { case speech, pitch }
+    @Published var transferModel = TransferModel(rawValue: UserDefaults.standard.string(forKey: "transferModel") ?? "") ?? .speech {
+        didSet { UserDefaults.standard.set(transferModel.rawValue, forKey: "transferModel") }
+    }
     @Published var text = UserDefaults.standard.string(forKey: "text") ?? "" {
         didSet { UserDefaults.standard.set(text, forKey: "text"); if text != oldValue { scheduleAccent() } }
     }
@@ -549,6 +554,7 @@ final class Store: ObservableObject {
             guard let rec, let sample = v.sample else { throw StudioError("record your voice first") }
             status = engines.states["seedvc"] == .ready ? "Making a take in \(v.name)’s voice…" : "Loading the model (about a minute the first time)…"
             evs = try await engines.vc.run(["op": "vc", "source": rec.path, "ref": sample, "takes": 1, "seed": seed,
+                                            "model": transferModel.rawValue,
                                             "out_dir": tmp.path, "name": "take"], onEvent: onEvent(0, 1))
         }
         guard let ev = evs.first(where: { $0["event"] as? String == "take" && $0["path"] != nil }) else {

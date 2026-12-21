@@ -346,6 +346,18 @@ struct MainView: View {
             } else if let r = store.recording {
                 AudioStrip(url: r, height: 40)
             }
+            HStack(spacing: 10) {
+                Picker("Voice model", selection: $store.transferModel) {
+                    Text("Natural").tag(Store.TransferModel.speech)
+                    Text("Exact intonation").tag(Store.TransferModel.pitch)
+                }
+                .frame(width: 280)
+                .disabled(store.busy)
+                .help("Natural: livelier and closer to the character, follows your intonation loosely. Exact intonation: keeps every rise and fall of your recording, sounds a little flatter.")
+                Text(store.transferModel == .speech ? "Livelier, closer to the character" : "Follows your intonation exactly, a little flatter")
+                    .font(.callout).foregroundStyle(.secondary)
+                Spacer()
+            }
         }
     }
 

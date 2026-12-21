@@ -64,7 +64,7 @@ Models and Python environments live in `~/озвучка/models` (shared, outsid
 ## How the voice is made
 
 1. The recording is prepared: high-pass at 70 Hz, silence trimmed, level normalized.
-2. Seed-VC converts the voice. Pitch contour, stress and pauses come from your recording; the average pitch and range come from the character. The pitch track is smoothed first (median filter, octave-jump fix, gap fill), so a husky or creaky source voice does not turn into rasp in the character.
+2. Seed-VC converts the voice. **Voice model** under the recording picks how: *Natural* (default; the 22 kHz speech model, livelier and closer to the character, follows your intonation loosely) or *Exact intonation* (the 44 kHz pitch-conditioned model: pitch contour, stress and pauses come from your recording, the average pitch and range from the character; a little flatter). For *Exact intonation* the pitch track is smoothed first (median filter, octave-jump fix, gap fill), so a husky or creaky source voice does not turn into rasp in the character.
 3. The result is matched to the character's sample in tone and loudness (about −16 dB).
 
 From text: the line is spoken by the character's clone (ESpeech for Russian with a «+» before each stressed vowel, VoxCPM2 for English) and leveled. The sound is not reworked afterwards: only level and soft edges. Emphasis is part of the prompt: ESpeech gets the word in capitals (same rhythm, brighter word); VoxCPM2 gets it in capitals plus a delivery note "stress the words …". An earlier version emphasized by reprocessing the take (stretch, pitch raise, a second Seed-VC pass); it made the timbre waver and squeak on high voices, so it was removed.

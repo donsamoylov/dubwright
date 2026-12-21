@@ -1,12 +1,17 @@
-"""Движок Seed-VC: перенос голоса. Слова, интонация и паузы — из исходной записи, тембр — из образца.
+"""Движок Seed-VC: перенос голоса. Слова и паузы — из исходной записи, тембр — из образца.
 
   HF_HUB_OFFLINE=1 nice -n 10 ~/озвучка/models/env-vc/bin/python -I ~/озвучка/studio/engines/vc_worker.py
-Код и веса Seed-VC: $DUBWRIGHT_SEED_VC или ~/озвучка/models/seed-vc (GPL-3.0, только чтение), модель 44,1 кГц с высотой исходника (f0).
+Код и веса Seed-VC: $DUBWRIGHT_SEED_VC или ~/озвучка/models/seed-vc (GPL-3.0, только чтение). Две модели, в памяти одна:
+  "speech" — речевая, 22 кГц, высоту ведет сама: звучит живее и больше похожа на образец (замеры 21 дек 2026:
+             чистых гармоник 2–3 кГц 37 % при 31–38 % у образца, сходство 0,83–0,85), но за интонацией записи
+             следует свободнее (совпадение рисунка 0,86–0,90);
+  "pitch"  — 44,1 кГц с высотой исходника (f0), сделана для пения: интонация записи точь-в-точь (0,99),
+             но голос ровнее и «роботнее» (48 %, сходство 0,79).
 На Mac: высота в float32 (MPS без float64), BigVGAN на процессоре (на MPS падает).
 
-op "vc": {"source": wav, "ref": образец голоса, "steps": 50, "cfg": CFG, "auto_f0": true, "shift": 0 (полутоны),
-          "clean": true, "takes": 1, "seed": int, "out_dir"}
-  auto_f0: рисунок интонации из записи (где вверх, где вниз, ударные места), средняя высота и размах — персонажа.
+op "vc": {"source": wav, "ref": образец голоса, "model": "speech" | "pitch" (по умолчанию MODEL), "steps": 50 (pitch) / 30 (speech),
+          "cfg": CFG, "auto_f0": true, "shift": 0 (полутоны), "clean": true, "takes": 1, "seed": int, "out_dir"}
+  auto_f0 (только pitch): рисунок интонации из записи (где вверх, где вниз, ударные места), средняя высота и размах — персонажа.
   Раскат Р переносится из записи всегда (polish.keep_trill): сама модель делает Р гладкой, как английскую.
   clean: запись готовится до переноса (гул, тишина по краям, громкость), высота очищается от хрипа,
          а голос доводится после (окраска по образцу без металла и шипа, ровная громкость) — см. polish.py.
@@ -25,17 +30,20 @@ SEED_VC = Path(os.environ.get("DUBWRIGHT_SEED_VC") or next(
     (p for p in [Path.home() / "озвучка/models/seed-vc", Path.home() / "озвучка/seed-vc"] if p.exists()),
     Path.home() / "озвучка/models/seed-vc"))
 CFG = 0.7  # сила образца в диффузии
+MODEL = "speech"
+STEPS = {"speech": 30, "pitch": 50}  # у речевой 50 шагов не лучше 30 (замер)
 
 
 def convert(I, models, s_np, r_np, steps, cfg, auto_f0, shift, seed, prog=None):
-    """Тело inference.main() Seed-VC без записи файла; вход и выход — моно 44,1 кГц (numpy)."""
+    """Тело inference.main() Seed-VC без записи файла; вход и выход — моно на частоте модели (numpy).
+    У модели без высоты (f0_fn None) высота не подается: auto_f0 и shift не действуют."""
     import numpy as np
     import torch
     import torchaudio
     model, semantic_fn, f0_fn, vocoder_fn, campplus_model, mel_fn, mel_fn_args = models
     dev = I.device
     sr = mel_fn_args["sampling_rate"]
-    hop = 512
+    hop = 512 if f0_fn is not None else 256
     max_context_window = sr // hop * 30
     ov_f = 16
     ov_w = ov_f * hop
@@ -50,14 +58,16 @@ def convert(I, models, s_np, r_np, steps, cfg, auto_f0, shift, seed, prog=None):
     tl2 = torch.LongTensor([mel2.size(2)]).to(dev)
     feat2 = torchaudio.compliance.kaldi.fbank(r16, num_mel_bins=80, dither=0, sample_frequency=16000)
     style2 = campplus_model((feat2 - feat2.mean(dim=0, keepdim=True)).unsqueeze(0))
-    fo = f0_fn(r16[0], thred=0.03)
-    fa = f0_fn(s16[0], thred=0.03)
-    F0_ori = torch.from_numpy(fo).float().to(dev)[None]
-    # рисунок из записи (очищенный от хрипа), высота и размах персонажа
-    f0n = polish.map_f0(fa, fo, s16[0].detach().cpu().numpy()) if auto_f0 else fa.copy()
-    f0 = torch.from_numpy(np.asarray(f0n, dtype=np.float32)).to(dev)[None]
-    if shift:
-        f0[f0 > 1] = I.adjust_f0_semitones(f0[f0 > 1], shift)
+    fa = f0 = F0_ori = None
+    if f0_fn is not None:
+        fo = f0_fn(r16[0], thred=0.03)
+        fa = f0_fn(s16[0], thred=0.03)
+        F0_ori = torch.from_numpy(fo).float().to(dev)[None]
+        # рисунок из записи (очищенный от хрипа), высота и размах персонажа
+        f0n = polish.map_f0(fa, fo, s16[0].detach().cpu().numpy()) if auto_f0 else fa.copy()
+        f0 = torch.from_numpy(np.asarray(f0n, dtype=np.float32)).to(dev)[None]
+        if shift:
+            f0[f0 > 1] = I.adjust_f0_semitones(f0[f0 > 1], shift)
     cond = model.length_regulator(S_alt, ylens=tl, n_quantizers=3, f0=f0)[0]
     prompt = model.length_regulator(S_ori, ylens=tl2, n_quantizers=3, f0=F0_ori)[0]
     win = max_context_window - mel2.size(2)
@@ -106,6 +116,7 @@ def convert(I, models, s_np, r_np, steps, cfg, auto_f0, shift, seed, prog=None):
 
 
 def main():
+    import gc
     import librosa
     import soundfile as sf
     import torch
@@ -113,14 +124,32 @@ def main():
     os.chdir(SEED_VC)  # код Seed-VC ищет веса и настройки относительно своей папки (./checkpoints)
     sys.path.insert(0, str(SEED_VC))
     import inference as I  # noqa: E402
-    log("грузим Seed-VC")
-    models = I.load_models(argparse.Namespace(f0_condition=True, checkpoint=None, config=None, fp16=False))
-    models[3].to("cpu")
+    loaded = {}  # в памяти одна модель: {"speech" | "pitch": models}
+
+    def get(kind):
+        if kind not in STEPS:
+            raise ValueError(f"unknown model {kind!r}")
+        if kind not in loaded:
+            loaded.clear()
+            gc.collect()
+            if torch.backends.mps.is_available():
+                torch.mps.empty_cache()
+            log("грузим Seed-VC:", kind)
+            m = I.load_models(argparse.Namespace(f0_condition=kind == "pitch", checkpoint=None, config=None, fp16=False))
+            m[3].to("cpu")
+            loaded[kind] = m
+        return loaded[kind]
+
+    get(MODEL)
 
     def vc(job, out):
         od = Path(job["out_dir"])
         od.mkdir(parents=True, exist_ok=True)
         n = int(job.get("takes", 1))
+        kind = job.get("model") or MODEL
+        if kind not in loaded:
+            out(event="progress", pct=0.0, note="loading model")
+        models = get(kind)
         sr = models[6]["sampling_rate"]
         clean = bool(job.get("clean", True))
         src = librosa.load(job["source"], sr=sr)[0]
@@ -138,13 +167,14 @@ def main():
                     out(event="progress", pct=round(p, 3))
 
             with torch.no_grad():
-                y, sr = convert(I, models, src, ref, int(job.get("steps", 50)), float(job.get("cfg", CFG)),
+                y, sr = convert(I, models, src, ref, int(job.get("steps") or STEPS[kind]), float(job.get("cfg", CFG)),
                                 bool(job.get("auto_f0", True)), float(job.get("shift", 0)), seed, prog)
             if clean:
-                y = polish.finish(y, ref, sr)
+                # размытие гребенки гармоник нужно только модели с высотой: у речевой верх и так как у живого голоса
+                y = polish.finish(y, ref, sr, soften=1.0 if kind == "pitch" else 0.0)
             p = od / f"{job.get('name', 'vc')}_{k}.wav"
             sf.write(p, y, sr)
-            out(event="take", k=k, path=str(p), sr=sr, sec=round(len(y) / sr, 2), seed=seed, engine="seedvc")
+            out(event="take", k=k, path=str(p), sr=sr, sec=round(len(y) / sr, 2), seed=seed, engine="seedvc", model=kind)
             out(event="progress", pct=round(k / n, 3))
 
     serve({"vc": vc}, engine="seedvc")

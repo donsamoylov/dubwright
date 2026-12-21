@@ -391,11 +391,11 @@ def soften_hf(y, sr, amount=1.0, lo=3000.0, hi=5000.0, width_hz=450.0):
     return _istft(S / M * M2, len(y)).astype(np.float32)
 
 
-def finish(y, ref, sr):
-    """Выход переноса → чистый голос персонажа."""
+def finish(y, ref, sr, soften=1.0):
+    """Выход переноса → чистый голос персонажа. soften — доля размытия гребенки гармоник выше 3 кГц (soften_hf)."""
     y = highpass(y, sr, 60)
     y = match_eq(y, ref, sr, max_cut=9.0)
-    y = soften_hf(y, sr, 1.0)
+    y = soften_hf(y, sr, soften)
     y = level(y, -16.0, sr=sr)
     return fades(y, sr)
 
