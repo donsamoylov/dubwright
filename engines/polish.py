@@ -417,3 +417,76 @@ def tidy(y, sr):
     давала жесткий призвук 2–4 кГц); только срез гула, ровная громкость (limit, без искажений), мягкие края.
     soften_hf здесь не нужен: у дублей ESpeech гребенка выше 3 кГц близка к образцу (10 % против 14 %)."""
     return fades(level(highpass(y, sr, 60), -16.0, sr=sr), sr)
+
+
+def _psola(x, sr, f0, ratio, hop):
+    """TD-PSOLA одного звучащего куска: высота × ratio (покадрово, шаг hop секунд), длительность и форманты прежние."""
+    n = len(x)
+    t_fr = (np.arange(len(f0)) + 0.5) * hop * sr
+    per = lambda t: sr / max(float(np.interp(t, t_fr, f0)), 50.0)  # noqa: E731
+    lp = np.convolve(x, np.hanning(int(sr / 800) | 1), "same")  # метки по сглаженной волне
+    marks = [int(np.argmax(lp[: int(per(0)) + 1]))]
+    while True:
+        T = per(marks[-1])
+        a, b = int(marks[-1] + 0.75 * T), int(marks[-1] + 1.25 * T) + 1
+        if b >= n:
+            break
+        marks.append(a + int(np.argmax(lp[a:b])))
+    marks = np.asarray(marks)
+    if len(marks) < 4:
+        return x
+    y, wsum = np.zeros(n), np.zeros(n)
+    t = float(marks[0])
+    while t < marks[-1]:
+        i = int(np.argmin(np.abs(marks - t)))
+        T = int(per(marks[i]))
+        a0, a1 = marks[i] - T, marks[i] + T
+        s0 = int(round(t)) - T
+        if a0 >= 0 and a1 <= n and s0 >= 0 and s0 + 2 * T <= n:
+            w = np.hanning(2 * T)
+            y[s0:s0 + 2 * T] += x[a0:a1] * w
+            wsum[s0:s0 + 2 * T] += w
+        T_loc = marks[min(i + 1, len(marks) - 1)] - marks[max(i, 0) if i + 1 < len(marks) else i - 1]  # шаг меток записи
+        t += T_loc / max(float(np.interp(t, t_fr, ratio)), 0.25)
+    ok = wsum > 0.3
+    out = x.astype(np.float64).copy()
+    out[ok] = y[ok] / wsum[ok]
+    return out.astype(np.float32)
+
+
+def pull_pitch(y, sr, f_out, f_tgt, tol=3.0, hop=0.01):
+    """Где высота дубля (f_out) ушла от целевой (f_tgt) дальше tol полутонов, подтянуть ее к границе допуска.
+    Речевая модель Seed-VC ведет высоту сама и на верхах улетает (визг, дребезг). Правятся только такие куски
+    (TD-PSOLA, тембр и длительность прежние), остальной сигнал не трогается. Кадры f0 — по hop секунд.
+    Возвращает (сигнал, доля исправленных звучащих кадров)."""
+    n = min(len(f_out), len(f_tgt))
+    fo, ft = np.asarray(f_out[:n], dtype=np.float64), np.asarray(f_tgt[:n], dtype=np.float64)
+    v = (fo > 1) & (ft > 1)
+    dev = np.zeros(n)
+    dev[v] = 12 * np.log2(fo[v] / ft[v])
+    shift = _soft_range(dev, -tol, tol, 1.0) - dev  # полутоны, 0 внутри допуска
+    shift[np.abs(shift) < 0.15] = 0
+    if not np.any(shift):
+        return y, 0.0
+    shift = np.convolve(shift, np.hanning(7) / np.hanning(7).sum(), "same")  # без рывков высоты
+    ratio = 2 ** (shift / 12)
+    voiced = fo > 1
+    out = y.astype(np.float32).copy()
+    edge = int(0.008 * sr)
+    i = 0
+    while i < n:
+        if not voiced[i]:
+            i += 1
+            continue
+        j = i
+        while j < n and voiced[j]:
+            j += 1
+        if np.any(np.abs(shift[i:j]) > 0.05) and j - i >= 4:
+            a, b = int(i * hop * sr), min(int(j * hop * sr), len(y))
+            seg = _psola(y[a:b].astype(np.float64), sr, fo[i:j], ratio[i:j], hop)
+            if len(seg) > 4 * edge:
+                w = np.ones(len(seg))
+                w[:edge], w[-edge:] = np.linspace(0, 1, edge), np.linspace(1, 0, edge)
+                out[a:b] = (seg * w + y[a:b] * (1 - w)).astype(np.float32)
+        i = j
+    return out, float(np.mean(np.abs(shift[voiced]) > 0.15))

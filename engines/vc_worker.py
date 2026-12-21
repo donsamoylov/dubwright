@@ -2,7 +2,9 @@
 
   HF_HUB_OFFLINE=1 nice -n 10 ~/озвучка/models/env-vc/bin/python -I ~/озвучка/studio/engines/vc_worker.py
 Код и веса Seed-VC: $DUBWRIGHT_SEED_VC или ~/озвучка/models/seed-vc (GPL-3.0, только чтение). Две модели, в памяти одна:
-  "speech" — речевая, 22 кГц, высоту ведет сама: звучит живее и больше похожа на образец (замеры 21 дек 2026:
+  "speech" — речевая, 22 кГц, идет вторым проходом поверх "pitch" (та ставит интонацию), лучший из CANDS дублей,
+             остаток ухода высоты подтягивается (polish.pull_pitch): напрямую она улетала на верхах до +12 пт.
+             Звучит живее и больше похожа на образец (замеры 21 дек 2026:
              чистых гармоник 2–3 кГц 37 % при 31–38 % у образца, сходство 0,83–0,85), но за интонацией записи
              следует свободнее (совпадение рисунка 0,86–0,90);
   "pitch"  — 44,1 кГц с высотой исходника (f0), сделана для пения: интонация записи точь-в-точь (0,99),
@@ -32,6 +34,10 @@ SEED_VC = Path(os.environ.get("DUBWRIGHT_SEED_VC") or next(
 CFG = 0.7  # сила образца в диффузии
 MODEL = "speech"
 STEPS = {"speech": 30, "pitch": 50}  # у речевой 50 шагов не лучше 30 (замер)
+PRE_STEPS = 25  # шагов прохода с высотой перед речевым: он задает только интонацию
+PRE_W = 0.4     # его доля в полосе прогресса
+PULL_ST = 3.0   # допуск высоты речевого прохода от цели, полутоны (polish.pull_pitch)
+CANDS = 2       # дублей речевой модели на выбор (берется ближайший к целевой высоте)
 
 
 def convert(I, models, s_np, r_np, steps, cfg, auto_f0, shift, seed, prog=None):
@@ -115,8 +121,18 @@ def convert(I, models, s_np, r_np, steps, cfg, auto_f0, shift, seed, prog=None):
     return polish.keep_trill(y, s_np, sr, fa), sr
 
 
+def off_target(f_out, f_tgt):
+    """Доля звучащих кадров, где высота дубля ушла от целевой дальше 3 полутонов (кадры RMVPE, 10 мс)."""
+    import numpy as np
+    n = min(len(f_out), len(f_tgt))
+    a, b = np.asarray(f_out[:n], dtype=np.float64), np.asarray(f_tgt[:n], dtype=np.float64)
+    v = (a > 1) & (b > 1)
+    if v.sum() < 10:
+        return 1.0
+    return float(np.mean(np.abs(12 * np.log2(a[v] / b[v])) > 3.0))
+
+
 def main():
-    import gc
     import librosa
     import soundfile as sf
     import torch
@@ -124,23 +140,19 @@ def main():
     os.chdir(SEED_VC)  # код Seed-VC ищет веса и настройки относительно своей папки (./checkpoints)
     sys.path.insert(0, str(SEED_VC))
     import inference as I  # noqa: E402
-    loaded = {}  # в памяти одна модель: {"speech" | "pitch": models}
+    loaded = {}  # {"pitch" | "speech": models}; речевая грузится при первом дубле «speech» и остается
 
     def get(kind):
         if kind not in STEPS:
             raise ValueError(f"unknown model {kind!r}")
         if kind not in loaded:
-            loaded.clear()
-            gc.collect()
-            if torch.backends.mps.is_available():
-                torch.mps.empty_cache()
             log("грузим Seed-VC:", kind)
             m = I.load_models(argparse.Namespace(f0_condition=kind == "pitch", checkpoint=None, config=None, fp16=False))
             m[3].to("cpu")
             loaded[kind] = m
         return loaded[kind]
 
-    get(MODEL)
+    get("pitch")  # нужна обоим режимам
 
     def vc(job, out):
         od = Path(job["out_dir"])
@@ -149,9 +161,12 @@ def main():
         kind = job.get("model") or MODEL
         if kind not in loaded:
             out(event="progress", pct=0.0, note="loading model")
-        models = get(kind)
-        sr = models[6]["sampling_rate"]
+        speech = get(kind) if kind == "speech" else None
+        pitch = get("pitch")
+        sr = pitch[6]["sampling_rate"]
         clean = bool(job.get("clean", True))
+        cfg, auto_f0, shift = float(job.get("cfg", CFG)), bool(job.get("auto_f0", True)), float(job.get("shift", 0))
+        cands = max(1, int(job.get("cands", CANDS))) if speech else 0
         src = librosa.load(job["source"], sr=sr)[0]
         ref = librosa.load(job["ref"], sr=sr)[0]
         if clean:
@@ -160,21 +175,53 @@ def main():
             seed = int(job.get("seed", 0)) + k
             last = [-1.0]
 
-            def prog(p, _k=k):
-                p = ((_k - 1) + p) / n
-                if p - last[0] >= 0.01:
-                    last[0] = p
-                    out(event="progress", pct=round(p, 3))
+            def prog(lo, hi, _k=k):
+                def f(p):
+                    p = ((_k - 1) + lo + (hi - lo) * p) / n
+                    if p - last[0] >= 0.01:
+                        last[0] = p
+                        out(event="progress", pct=round(p, 3))
+                return f
 
+            score = None
             with torch.no_grad():
-                y, sr = convert(I, models, src, ref, int(job.get("steps") or STEPS[kind]), float(job.get("cfg", CFG)),
-                                bool(job.get("auto_f0", True)), float(job.get("shift", 0)), seed, prog)
+                # проход с высотой: интонация записи в высоте и размахе персонажа
+                w = 1.0 if not speech else PRE_W
+                y, _ = convert(I, pitch, src, ref, int(job.get("steps") or STEPS["pitch"]) if not speech else int(job.get("pre_steps", PRE_STEPS)),
+                               cfg, auto_f0, shift, seed, prog(0.0, w))
+                if speech:
+                    # речевой проход поверх: живой тембр. Высоту он ведет сам и на прямой записи улетает на верхах
+                    # (до +12 пт от цели, визг и дребезг); после прохода с высотой — до +6..8, и берем из cands
+                    # дублей тот, что ближе к цели
+                    sr2 = speech[6]["sampling_rate"]
+                    y16 = librosa.resample(y, orig_sr=sr, target_sr=16000)
+                    f_tgt = pitch[2](y16, thred=0.03)
+                    s2 = librosa.resample(y, orig_sr=sr, target_sr=sr2)
+                    r2 = librosa.resample(ref, orig_sr=sr, target_sr=sr2)
+                    best = None
+                    for c in range(cands):
+                        lo = w + (1 - w) * c / cands
+                        yc, _ = convert(I, speech, s2, r2, int(job.get("steps") or STEPS["speech"]), cfg, False, 0, seed + 1000 * c,
+                                        prog(lo, lo + (1 - w) / cands))
+                        fc = pitch[2](librosa.resample(yc, orig_sr=sr2, target_sr=16000), thred=0.03)
+                        sc = off_target(fc, f_tgt)
+                        log(f"кандидат {c + 1}: мимо цели {sc:.3f}")
+                        if best is None or sc < best[0]:
+                            best = (sc, yc, fc)
+                    score, y, fc = best
+                    if job.get("pull", True):  # что осталось дальше 3 пт от цели — подтянуть (только эти куски)
+                        y, fixed = polish.pull_pitch(y, sr2, fc, f_tgt, PULL_ST)
+                        log(f"подтянуто кадров {fixed:.3f}")
+                    ref_out, sr_out = r2, sr2
+                else:
+                    ref_out, sr_out = ref, sr
             if clean:
                 # размытие гребенки гармоник нужно только модели с высотой: у речевой верх и так как у живого голоса
-                y = polish.finish(y, ref, sr, soften=1.0 if kind == "pitch" else 0.0)
+                y = polish.finish(y, ref_out, sr_out, soften=0.0 if speech else 1.0)
             p = od / f"{job.get('name', 'vc')}_{k}.wav"
-            sf.write(p, y, sr)
-            out(event="take", k=k, path=str(p), sr=sr, sec=round(len(y) / sr, 2), seed=seed, engine="seedvc", model=kind)
+            sf.write(p, y, sr_out)
+            extra = {} if score is None else {"off_target": round(score, 3)}
+            out(event="take", k=k, path=str(p), sr=sr_out, sec=round(len(y) / sr_out, 2), seed=seed, engine="seedvc", model=kind, **extra)
             out(event="progress", pct=round(k / n, 3))
 
     serve({"vc": vc}, engine="seedvc")
